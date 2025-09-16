@@ -1,4 +1,4 @@
-use icicle_snark::{groth16_prove, groth16_verify, CacheManager};
+use icicle_snark::{groth16_prove, groth16_verify, calculate_witness, CacheManager};
 use std::io::{self, BufRead, Write};
 
 enum ProofSystem {
@@ -19,20 +19,38 @@ enum Command {
         proof: String,
         public: String,
         vk: String,
+    },
+    Witness {
+        input: String,
+        wasm: String,
+        witness: String,
     }
 }
 
 impl Command {
     fn print_help() {
         println!(
-            "Usage: prove [OPTIONS]\n\n\
-            Options:\n\
+            "Usage: <command> [OPTIONS]\n\n\
+            Commands:\n\
+            prove               Generate a proof\n\
+            verify              Verify a proof\n\
+            witness             Calculate witness from input\n\n\
+            Prove Options:\n\
             --system <system>   Set the proof system (default: Groth16)\n\
             --witness <path>    Path to the witness file\n\
             --zkey <path>       Path to the zkey file\n\
             --proof <path>      Path to the proof output file\n\
             --public <path>     Path to the public output file\n\
-            --device <device>   Set the computation device (default: CUDA)\n\
+            --device <device>   Set the computation device (default: CUDA)\n\n\
+            Verify Options:\n\
+            --system <system>   Set the proof system (default: Groth16)\n\
+            --proof <path>      Path to the proof file\n\
+            --public <path>     Path to the public file\n\
+            --vk <path>         Path to the verification key file\n\n\
+            Witness Options:\n\
+            --input <path>      Path to the input JSON file\n\
+            --wasm <path>       Path to the WASM file\n\
+            --witness <path>    Path to the witness output file\n\n\
             --help              Show this message and exit"
         );
     }
@@ -113,6 +131,26 @@ impl Command {
                     vk,
                 })
             }
+            "witness" => {
+                let mut input = "input.json".to_string();
+                let mut wasm = "circuit.wasm".to_string();
+                let mut witness = "witness.wtns".to_string();
+
+                while let Some(arg) = parts.next() {
+                    match arg {
+                        "--input" => input = parts.next()?.to_string(),
+                        "--wasm" => wasm = parts.next()?.to_string(),
+                        "--witness" => witness = parts.next()?.to_string(),
+                        _ => Command::print_help(),
+                    }
+                }
+
+                Some(Command::Witness {
+                    input,
+                    wasm,
+                    witness,
+                })
+            }
             _ => None,
         }
     }
@@ -175,6 +213,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     )
                     .unwrap(),
                 }
+                println!("COMMAND_COMPLETED");
+            }
+            Some(Command::Witness { input, wasm, witness }) => {
+                let input_content = std::fs::read_to_string(&input)
+                    .unwrap_or_else(|_| panic!("Failed to read input file: {}", input));
+                
+                calculate_witness(&input_content, &wasm, &witness)
+                    .unwrap_or_else(|e| panic!("Failed to calculate witness: {}", e));
+                
                 println!("COMMAND_COMPLETED");
             }
             None => Command::print_help(),
