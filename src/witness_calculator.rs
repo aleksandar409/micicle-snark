@@ -41,7 +41,7 @@ impl WitnessCalculator {
         let instance = Instance::new(&mut store, &module, &[])?;
         
         // Get witness size from WASM exports
-        let witness_size = if let Some(get_witness_size) = instance.get_typed_func::<(), i32>(&mut store, "getWitnessSize") {
+        let witness_size = if let Ok(get_witness_size) = instance.get_typed_func::<(), i32>(&mut store, "getWitnessSize") {
             get_witness_size.call(&mut store, ())? as usize
         } else {
             // Fallback: estimate based on typical circuit sizes
@@ -49,18 +49,18 @@ impl WitnessCalculator {
         };
         
         // Get field size (typically 32 for BN254)
-        let n32 = if let Some(get_field_num_len32) = instance.get_typed_func::<(), i32>(&mut store, "getFieldNumLen32") {
+        let n32 = if let Ok(get_field_num_len32) = instance.get_typed_func::<(), i32>(&mut store, "getFieldNumLen32") {
             get_field_num_len32.call(&mut store, ())? as usize
         } else {
             32 // BN254 field size in 32-bit words
         };
         
         // Get prime from WASM
-        let prime = if let Some(get_raw_prime) = instance.get_typed_func::<(), ()>(&mut store, "getRawPrime") {
+        let prime = if let Ok(get_raw_prime) = instance.get_typed_func::<(), ()>(&mut store, "getRawPrime") {
             get_raw_prime.call(&mut store, ())?;
             
             // Read prime from shared memory
-            if let Some(read_shared_rw_memory) = instance.get_typed_func::<i32, i32>(&mut store, "readSharedRWMemory") {
+            if let Ok(read_shared_rw_memory) = instance.get_typed_func::<i32, i32>(&mut store, "readSharedRWMemory") {
                 let mut prime_bytes = vec![0u32; n32];
                 for i in 0..n32 {
                     prime_bytes[n32 - 1 - i] = read_shared_rw_memory.call(&mut store, i as i32)? as u32;
@@ -95,7 +95,7 @@ impl WitnessCalculator {
     /// Calculate witness from input and generate WTNS binary format
     pub fn calculate_wtns_bin(&mut self, input: &HashMap<String, Value>) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
         // Initialize the WASM instance
-        if let Some(init) = self.wasm_instance.get_typed_func::<i32, ()>(&mut self.wasm_store, "init") {
+        if let Ok(init) = self.wasm_instance.get_typed_func::<i32, ()>(&mut self.wasm_store, "init") {
             init.call(&mut self.wasm_store, 0)?; // 0 = no sanity check
         }
         
@@ -120,7 +120,7 @@ impl WitnessCalculator {
             let h_lsb = (signal_hash & 0xFFFFFFFF) as i32;
             
             // Get signal size
-            if let Some(get_input_signal_size) = self.wasm_instance.get_typed_func::<(i32, i32), i32>(&mut self.wasm_store, "getInputSignalSize") {
+            if let Ok(get_input_signal_size) = self.wasm_instance.get_typed_func::<(i32, i32), i32>(&mut self.wasm_store, "getInputSignalSize") {
                 let signal_size = get_input_signal_size.call(&mut self.wasm_store, (h_msb, h_lsb))?;
                 if signal_size < 0 {
                     return Err(format!("Signal {} not found", key).into());
@@ -137,7 +137,7 @@ impl WitnessCalculator {
                     self.write_value_to_shared_memory(*value)?;
                     
                     // Set the input signal
-                    if let Some(set_input_signal) = self.wasm_instance.get_typed_func::<(i32, i32, i32), ()>(&mut self.wasm_store, "setInputSignal") {
+                    if let Ok(set_input_signal) = self.wasm_instance.get_typed_func::<(i32, i32, i32), ()>(&mut self.wasm_store, "setInputSignal") {
                         set_input_signal.call(&mut self.wasm_store, (h_msb, h_lsb, i as i32))?;
                         input_counter += 1;
                     }
@@ -146,7 +146,7 @@ impl WitnessCalculator {
         }
         
         // Check if all inputs were set
-        if let Some(get_input_size) = self.wasm_instance.get_typed_func::<(), i32>(&mut self.wasm_store, "getInputSize") {
+        if let Ok(get_input_size) = self.wasm_instance.get_typed_func::<(), i32>(&mut self.wasm_store, "getInputSize") {
             let expected_inputs = get_input_size.call(&mut self.wasm_store, ())?;
             if input_counter < expected_inputs as usize {
                 return Err(format!("Not all inputs have been set. Only {} out of {}", input_counter, expected_inputs).into());
@@ -162,7 +162,7 @@ impl WitnessCalculator {
         
         for i in 0..self.witness_size {
             // Get witness value
-            if let Some(get_witness) = self.wasm_instance.get_typed_func::<i32, ()>(&mut self.wasm_store, "getWitness") {
+            if let Ok(get_witness) = self.wasm_instance.get_typed_func::<i32, ()>(&mut self.wasm_store, "getWitness") {
                 get_witness.call(&mut self.wasm_store, i as i32)?;
             }
             
@@ -176,7 +176,7 @@ impl WitnessCalculator {
     
     /// Write a field value to shared memory
     fn write_value_to_shared_memory(&mut self, value: ScalarField) -> Result<(), Box<dyn std::error::Error>> {
-        if let Some(write_shared_rw_memory) = self.wasm_instance.get_typed_func::<(i32, i32), ()>(&mut self.wasm_store, "writeSharedRWMemory") {
+        if let Ok(write_shared_rw_memory) = self.wasm_instance.get_typed_func::<(i32, i32), ()>(&mut self.wasm_store, "writeSharedRWMemory") {
             let value_bytes = value.to_bytes_le();
             let value_words: Vec<u32> = value_bytes.chunks(4)
                 .map(|chunk| u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
@@ -191,7 +191,7 @@ impl WitnessCalculator {
     
     /// Read a field value from shared memory
     fn read_value_from_shared_memory(&mut self) -> Result<ScalarField, Box<dyn std::error::Error>> {
-        if let Some(read_shared_rw_memory) = self.wasm_instance.get_typed_func::<i32, i32>(&mut self.wasm_store, "readSharedRWMemory") {
+        if let Ok(read_shared_rw_memory) = self.wasm_instance.get_typed_func::<i32, i32>(&mut self.wasm_store, "readSharedRWMemory") {
             let mut value_words = Vec::with_capacity(self.n32);
             for i in 0..self.n32 {
                 let word = read_shared_rw_memory.call(&mut self.wasm_store, i as i32)? as u32;
@@ -215,9 +215,16 @@ impl WitnessCalculator {
         match value {
             Value::Number(num) => {
                 if let Some(int_val) = num.as_u64() {
-                    Ok(vec![ScalarField::from(int_val)])
+                    // Convert to u32 array format expected by ScalarField
+                    let mut field_bytes = [0u32; 8];
+                    field_bytes[0] = (int_val & 0xFFFFFFFF) as u32;
+                    field_bytes[1] = ((int_val >> 32) & 0xFFFFFFFF) as u32;
+                    Ok(vec![ScalarField::from(field_bytes)])
                 } else if let Some(int_val) = num.as_i64() {
-                    Ok(vec![ScalarField::from(int_val as u64)])
+                    let mut field_bytes = [0u32; 8];
+                    field_bytes[0] = (int_val as u64 & 0xFFFFFFFF) as u32;
+                    field_bytes[1] = ((int_val as u64 >> 32) & 0xFFFFFFFF) as u32;
+                    Ok(vec![ScalarField::from(field_bytes)])
                 } else {
                     // Handle big integers
                     let big_int = BigUint::from_bytes_le(&num.to_string().as_bytes());
