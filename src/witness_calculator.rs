@@ -85,7 +85,7 @@ impl WitnessCalculator {
         
         Ok(Self {
             wasm_instance: instance,
-            wasm_store,
+            wasm_store: store,
             witness_size,
             n32,
             prime,
