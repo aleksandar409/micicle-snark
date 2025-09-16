@@ -29,10 +29,10 @@ cmake --build build -j
 
 ### 2. Set the Installation Path
 
-- Define the environment variable `ICICLE_BACKEND_INSTALL_DIR` to point to the backend build directory:
+- Define the environment variable `ICICLE_BACKEND_INSTALL_DIR_CIRCOM` to point to the backend build directory:
 
 ```bash
-export ICICLE_BACKEND_INSTALL_DIR=path/icicle/build/backend
+export ICICLE_BACKEND_INSTALL_DIR_CIRCOM=path/icicle/build/backend
 ```
 
 ---
