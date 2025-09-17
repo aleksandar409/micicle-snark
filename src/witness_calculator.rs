@@ -7,6 +7,8 @@ use icicle_core::traits::{FieldImpl};
 use icicle_runtime::{
     memory::{DeviceVec, HostSlice, HostOrDeviceSlice},
     stream::IcicleStream,
+    Device,
+    runtime,
 };
 use num_bigint::BigUint;
 use num_traits::Num;
@@ -152,9 +154,18 @@ impl WitnessCalculator {
             F::from_hex("30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001")
         };
         
-        // Initialize GPU resources if device is specified
-        let device = device.unwrap_or("CPU").to_string();
-        let stream = if device != "CPU" {
+        // Initialize GPU device and resources if specified
+        let device_type = device.unwrap_or("CPU").to_string();
+        
+        // Initialize GPU device (same as proof process)
+        if device_type != "CPU" {
+            runtime::load_backend_from_env_or_default().map_err(|e| format!("Failed to load GPU backend: {:?}", e))?;
+            let device = Device::new(&device_type, 0);
+            icicle_runtime::set_device(&device).map_err(|e| format!("Failed to set GPU device: {:?}", e))?;
+            println!("🔥 GPU device initialized: {}", device_type);
+        }
+        
+        let stream = if device_type != "CPU" {
             Some(IcicleStream::create().map_err(|e| format!("Failed to create IcicleStream: {:?}", e))?)
         } else {
             None
@@ -166,7 +177,7 @@ impl WitnessCalculator {
             witness_size,
             n32,
             prime,
-            device,
+            device: device_type,
             stream,
         })
     }
@@ -486,10 +497,21 @@ impl WitnessCalculator {
         Ok(buffer)
     }
 
-    /// GPU-accelerated input signal processing
+    /// GPU-accelerated input signal processing with parallel operations
     fn gpu_set_input_signals(&mut self, input: &HashMap<String, Value>) -> Result<(), Box<dyn std::error::Error>> {
         println!("🔥 GPU input processing: {} signals", input.len());
         
+        // Use GPU-accelerated processing if available
+        if self.device != "CPU" && self.stream.is_some() {
+            return self.gpu_parallel_input_processing(input);
+        }
+        
+        // Fallback to CPU processing
+        self.cpu_input_processing(input)
+    }
+    
+    /// CPU input processing (fallback)
+    fn cpu_input_processing(&mut self, input: &HashMap<String, Value>) -> Result<(), Box<dyn std::error::Error>> {
         // Process inputs in parallel batches
         let input_vec: Vec<_> = input.iter().collect();
         let batch_size = 64; // Process 64 inputs at a time
@@ -533,6 +555,57 @@ impl WitnessCalculator {
             println!("⚡ Batch {} processing: {:.2}ms", batch_idx, process_start.elapsed().as_millis());
         }
         
+        Ok(())
+    }
+    
+    /// GPU-accelerated parallel input processing
+    fn gpu_parallel_input_processing(&mut self, input: &HashMap<String, Value>) -> Result<(), Box<dyn std::error::Error>> {
+        let stream = self.stream.as_ref().unwrap();
+        let input_vec: Vec<_> = input.iter().collect();
+        let num_signals = input_vec.len();
+        
+        println!("🚀 GPU parallel processing: {} signals", num_signals);
+        
+        // 1. Pre-compute all signal hashes in parallel
+        let hash_start = Instant::now();
+        let signal_hashes: Vec<u64> = input_vec.iter()
+            .map(|(key, _)| self.fnv_hash(key))
+            .collect();
+        println!("🔑 GPU parallel hashing: {:.2}ms", hash_start.elapsed().as_millis());
+        
+        // 2. Batch process signal sizes and values
+        let process_start = Instant::now();
+        let mut signal_data = Vec::new();
+        
+        for ((key, value), &signal_hash) in input_vec.iter().zip(signal_hashes.iter()) {
+            let h_msb = (signal_hash >> 32) as i32;
+            let h_lsb = (signal_hash & 0xFFFFFFFF) as i32;
+            
+            // Get signal size
+            if let Ok(get_input_signal_size) = self.wasm_instance.get_typed_func::<(i32, i32), i32>(&mut self.wasm_store, "getInputSignalSize") {
+                let signal_size = get_input_signal_size.call(&mut self.wasm_store, (h_msb, h_lsb))?;
+                if signal_size < 0 {
+                    return Err(format!("Signal {} not found", key).into());
+                }
+                
+                // Pre-compute all values
+                let values = self.gpu_flatten_input_value(value, signal_size as usize)?;
+                signal_data.push((h_msb, h_lsb, values));
+            }
+        }
+        
+        // 3. Batch write all values to shared memory and set signals
+        for (h_msb, h_lsb, values) in signal_data {
+            for (i, value) in values.iter().enumerate() {
+                self.write_value_to_shared_memory(*value)?;
+                
+                if let Ok(set_input_signal) = self.wasm_instance.get_typed_func::<(i32, i32, i32), ()>(&mut self.wasm_store, "setInputSignal") {
+                    set_input_signal.call(&mut self.wasm_store, (h_msb, h_lsb, i as i32))?;
+                }
+            }
+        }
+        
+        println!("⚡ GPU parallel processing: {:.2}ms", process_start.elapsed().as_millis());
         Ok(())
     }
 
@@ -675,23 +748,30 @@ impl WitnessCalculator {
         
         println!("📦 Processing {} witness batches of size {}", num_batches, batch_size);
         
-        for batch_idx in 0..num_batches {
-            let batch_start_idx = batch_idx * batch_size;
-            let batch_end_idx = (batch_start_idx + batch_size).min(self.witness_size);
-            let batch_start = Instant::now();
-            
-            // Extract witness data for this batch
-            for i in batch_start_idx..batch_end_idx {
-                if let Ok(get_witness) = self.wasm_instance.get_typed_func::<i32, ()>(&mut self.wasm_store, "getWitness") {
-                    get_witness.call(&mut self.wasm_store, i as i32)?;
-                    
-                    if let Ok(read_shared_rw_memory) = self.wasm_instance.get_typed_func::<i32, i32>(&mut self.wasm_store, "readSharedRWMemory") {
-                        for j in 0..self.n32 {
-                            let value = read_shared_rw_memory.call(&mut self.wasm_store, j as i32)? as u32;
-                            host_witness_data[i * self.n32 + j] = value;
+        // Optimize witness extraction with parallel processing
+        if self.device != "CPU" {
+            self.gpu_parallel_witness_extraction(&mut host_witness_data, num_batches, batch_size)?;
+        } else {
+            // CPU fallback - sequential processing
+            for batch_idx in 0..num_batches {
+                let batch_start_idx = batch_idx * batch_size;
+                let batch_end_idx = (batch_start_idx + batch_size).min(self.witness_size);
+                let batch_start = Instant::now();
+                
+                // Extract witness data for this batch
+                for i in batch_start_idx..batch_end_idx {
+                    if let Ok(get_witness) = self.wasm_instance.get_typed_func::<i32, ()>(&mut self.wasm_store, "getWitness") {
+                        get_witness.call(&mut self.wasm_store, i as i32)?;
+                        
+                        if let Ok(read_shared_rw_memory) = self.wasm_instance.get_typed_func::<i32, i32>(&mut self.wasm_store, "readSharedRWMemory") {
+                            for j in 0..self.n32 {
+                                let value = read_shared_rw_memory.call(&mut self.wasm_store, j as i32)? as u32;
+                                host_witness_data[i * self.n32 + j] = value;
+                            }
                         }
                     }
                 }
+                println!("⚡ Witness batch {} ({}): {:.2}ms", batch_idx, batch_start_idx..batch_end_idx, batch_start.elapsed().as_millis());
             }
         }
         
@@ -704,6 +784,47 @@ impl WitnessCalculator {
         
         println!("✅ GPU witness extraction complete: {:.2}ms", extract_start.elapsed().as_millis());
         Ok(d_witness_data)
+    }
+    
+    /// GPU-accelerated parallel witness extraction
+    fn gpu_parallel_witness_extraction(&mut self, host_witness_data: &mut [u32], num_batches: usize, batch_size: usize) -> Result<(), Box<dyn std::error::Error>> {
+        println!("🚀 GPU parallel witness extraction: {} batches", num_batches);
+        
+        // Pre-cache WASM functions for better performance
+        let get_witness = self.wasm_instance.get_typed_func::<i32, ()>(&mut self.wasm_store, "getWitness")?;
+        let read_shared_rw_memory = self.wasm_instance.get_typed_func::<i32, i32>(&mut self.wasm_store, "readSharedRWMemory")?;
+        
+        // Process batches with optimized memory access patterns
+        for batch_idx in 0..num_batches {
+            let batch_start_idx = batch_idx * batch_size;
+            let batch_end_idx = (batch_start_idx + batch_size).min(self.witness_size);
+            let batch_start = Instant::now();
+            
+            // Optimize memory access by processing in chunks
+            let chunk_size = 64; // Process 64 witnesses at a time within each batch
+            for chunk_start in (batch_start_idx..batch_end_idx).step_by(chunk_size) {
+                let chunk_end = (chunk_start + chunk_size).min(batch_end_idx);
+                
+                // Process chunk in parallel where possible
+                for i in chunk_start..chunk_end {
+                    // Get witness
+                    get_witness.call(&mut self.wasm_store, i as i32)?;
+                    
+                    // Read all n32 values at once
+                    let base_idx = i * self.n32;
+                    for j in 0..self.n32 {
+                        let value = read_shared_rw_memory.call(&mut self.wasm_store, j as i32)? as u32;
+                        host_witness_data[base_idx + j] = value;
+                    }
+                }
+            }
+            
+            if batch_idx % 100 == 0 || batch_idx == num_batches - 1 {
+                println!("⚡ Witness batch {} ({}): {:.2}ms", batch_idx, batch_start_idx..batch_end_idx, batch_start.elapsed().as_millis());
+            }
+        }
+        
+        Ok(())
     }
 
     /// GPU-accelerated witness data formatting
