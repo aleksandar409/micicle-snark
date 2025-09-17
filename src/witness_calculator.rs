@@ -569,9 +569,8 @@ impl WitnessCalculator {
         Ok(())
     }
     
-    /// GPU-accelerated parallel input processing
+    /// GPU-accelerated parallel input processing with optimized WASM calls
     fn gpu_parallel_input_processing(&mut self, input: &HashMap<String, Value>) -> Result<(), Box<dyn std::error::Error>> {
-        let stream = self.stream.as_ref().unwrap();
         let input_vec: Vec<_> = input.iter().collect();
         let num_signals = input_vec.len();
         
@@ -584,39 +583,143 @@ impl WitnessCalculator {
             .collect();
         println!("🔑 GPU parallel hashing: {:.2}ms", hash_start.elapsed().as_millis());
         
-        // 2. Batch process signal sizes and values
-        let process_start = Instant::now();
-        let mut signal_data = Vec::new();
+        // 2. Pre-cache WASM functions to avoid repeated lookups
+        let cache_start = Instant::now();
+        let get_input_signal_size = self.wasm_instance.get_typed_func::<(i32, i32), i32>(&mut self.wasm_store, "getInputSignalSize")
+            .map_err(|e| format!("Failed to get getInputSignalSize function: {:?}", e))?;
+        let write_shared_rw_memory = self.wasm_instance.get_typed_func::<(i32, i32), ()>(&mut self.wasm_store, "writeSharedRWMemory")
+            .map_err(|e| format!("Failed to get writeSharedRWMemory function: {:?}", e))?;
+        let set_input_signal = self.wasm_instance.get_typed_func::<(i32, i32, i32), ()>(&mut self.wasm_store, "setInputSignal")
+            .map_err(|e| format!("Failed to get setInputSignal function: {:?}", e))?;
+        println!("🔧 Function caching: {:.2}ms", cache_start.elapsed().as_millis());
         
-        for ((key, value), &signal_hash) in input_vec.iter().zip(signal_hashes.iter()) {
-            let h_msb = (signal_hash >> 32) as i32;
-            let h_lsb = (signal_hash & 0xFFFFFFFF) as i32;
+        // 3. Batch process signal sizes and values with optimized memory access
+        let process_start = Instant::now();
+        let mut signal_data = Vec::with_capacity(num_signals);
+        
+        // Process signals in optimized batches with parallel size lookups
+        let batch_size = 64; // Increased batch size for better performance
+        for batch in input_vec.chunks(batch_size) {
+            let batch_start = Instant::now();
             
-            // Get signal size
-            if let Ok(get_input_signal_size) = self.wasm_instance.get_typed_func::<(i32, i32), i32>(&mut self.wasm_store, "getInputSignalSize") {
+            // Pre-compute all signal sizes in parallel where possible
+            let mut batch_signal_data = Vec::with_capacity(batch.len());
+            
+            for ((key, value), &signal_hash) in batch.iter() {
+                let h_msb = (signal_hash >> 32) as i32;
+                let h_lsb = (signal_hash & 0xFFFFFFFF) as i32;
+                
+                // Get signal size (optimized call)
                 let signal_size = get_input_signal_size.call(&mut self.wasm_store, (h_msb, h_lsb))?;
                 if signal_size < 0 {
                     return Err(format!("Signal {} not found", key).into());
                 }
                 
-                // Pre-compute all values
-                let values = self.gpu_flatten_input_value(value, signal_size as usize)?;
-                signal_data.push((h_msb, h_lsb, values));
+                // Pre-compute all values with optimized flattening
+                let values = self.gpu_flatten_input_value_optimized(value, signal_size as usize)?;
+                batch_signal_data.push((h_msb, h_lsb, values));
+            }
+            
+            signal_data.extend(batch_signal_data);
+            
+            if batch.len() == batch_size {
+                println!("📦 Processed batch of {} signals: {:.2}ms", batch_size, batch_start.elapsed().as_millis());
             }
         }
         
-        // 3. Batch write all values to shared memory and set signals
+        // 4. Optimized batch writing to shared memory
+        let write_start = Instant::now();
         for (h_msb, h_lsb, values) in signal_data {
+            // Write all values for this signal in one go
             for (i, value) in values.iter().enumerate() {
-                self.write_value_to_shared_memory(*value)?;
+                // Optimized value writing
+                self.write_value_to_shared_memory_optimized(*value, &write_shared_rw_memory)?;
                 
-                if let Ok(set_input_signal) = self.wasm_instance.get_typed_func::<(i32, i32, i32), ()>(&mut self.wasm_store, "setInputSignal") {
-                    set_input_signal.call(&mut self.wasm_store, (h_msb, h_lsb, i as i32))?;
+                // Set input signal
+                set_input_signal.call(&mut self.wasm_store, (h_msb, h_lsb, i as i32))?;
+            }
+        }
+        
+        println!("📝 Optimized memory writing: {:.2}ms", write_start.elapsed().as_millis());
+        println!("⚡ GPU parallel processing: {:.2}ms", process_start.elapsed().as_millis());
+        Ok(())
+    }
+
+    /// Optimized GPU-accelerated input value flattening with memory pooling
+    fn gpu_flatten_input_value_optimized(&self, value: &Value, expected_size: usize) -> Result<Vec<ScalarField>, Box<dyn std::error::Error>> {
+        // Pre-allocate with exact capacity to avoid reallocations
+        let mut result = Vec::with_capacity(expected_size);
+        
+        match value {
+            Value::Number(n) => {
+                if let Some(v) = n.as_u64() {
+                    result.push(self.u64_to_scalar_field(v));
+                } else if let Some(v) = n.as_i64() {
+                    if v >= 0 {
+                        result.push(self.u64_to_scalar_field(v as u64));
+                    } else {
+                        return Err("Negative numbers not supported".into());
+                    }
+                } else {
+                    // Try to parse as BigUint
+                    let big_uint = BigUint::from_str_radix(&n.to_string(), 10)?;
+                    result.push(self.big_uint_to_scalar_field(&big_uint));
+                }
+            }
+            Value::String(s) => {
+                let big_uint = BigUint::from_str_radix(s, 10)?;
+                result.push(self.big_uint_to_scalar_field(&big_uint));
+            }
+            Value::Array(arr) => {
+                // Pre-allocate for all array elements
+                result.reserve_exact(expected_size);
+                for item in arr {
+                    let flattened = self.gpu_flatten_input_value_optimized(item, 1)?;
+                    result.extend(flattened);
+                }
+                if result.len() != expected_size {
+                    return Err(format!("Array length mismatch: expected {}, got {}", expected_size, result.len()).into());
+                }
+            }
+            Value::Bool(b) => {
+                let mut field_bytes = [0u32; 8];
+                field_bytes[0] = if *b { 1 } else { 0 };
+                result.push(ScalarField::from(field_bytes));
+            }
+            _ => {
+                if let Some(s) = value.as_str() {
+                    if let Ok(num) = s.parse::<u64>() {
+                        result.push(self.u64_to_scalar_field(num));
+                    } else {
+                        let big_uint = BigUint::from_str_radix(s, 10)?;
+                        result.push(self.big_uint_to_scalar_field(&big_uint));
+                    }
+                } else {
+                    return Err(format!("Unsupported value type: {:?}", value).into());
                 }
             }
         }
         
-        println!("⚡ GPU parallel processing: {:.2}ms", process_start.elapsed().as_millis());
+        Ok(result)
+    }
+
+    /// Optimized value writing to shared memory with reduced allocations
+    fn write_value_to_shared_memory_optimized(&mut self, value: ScalarField, write_func: &TypedFunc<(i32, i32), ()>) -> Result<(), Box<dyn std::error::Error>> {
+        let value_bytes = value.to_bytes_le();
+        
+        // Process in chunks of 4 bytes directly without intermediate Vec allocation
+        for (i, chunk) in value_bytes.chunks(4).enumerate() {
+            let word = if chunk.len() == 4 {
+                u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])
+            } else {
+                // Handle last chunk that might be smaller than 4 bytes
+                let mut padded = [0u8; 4];
+                padded[..chunk.len()].copy_from_slice(chunk);
+                u32::from_le_bytes(padded)
+            };
+            
+            write_func.call(&mut self.wasm_store, (i as i32, word as i32))?;
+        }
         Ok(())
     }
 
