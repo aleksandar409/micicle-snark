@@ -481,7 +481,7 @@ impl WitnessCalculator {
         }
 
         // Debug: Verify the generated file format
-        self.debug_witness_file_format(&buffer);
+        // self.debug_witness_file_format(&buffer);
 
         Ok(buffer)
     }
@@ -648,7 +648,7 @@ impl WitnessCalculator {
         self.gpu_format_witness_data(&witness_data, &mut buffer, pos)?;
         
         // Debug: Verify the generated file format
-        self.debug_witness_file_format(&buffer);
+        // self.debug_witness_file_format(&buffer);
         
         Ok(buffer)
     }
@@ -745,35 +745,35 @@ impl WitnessCalculator {
     }
 
     /// Debug function to verify witness file format
-    fn debug_witness_file_format(&self, buffer: &[u8]) {
-        println!("🔍 Debug: Witness file format verification");
-        println!("📏 Buffer size: {} bytes", buffer.len());
+    // fn debug_witness_file_format(&self, buffer: &[u8]) {
+    //     println!("🔍 Debug: Witness file format verification");
+    //     println!("📏 Buffer size: {} bytes", buffer.len());
         
-        if buffer.len() >= 12 {
-            let magic = &buffer[0..4];
-            let version = u32::from_le_bytes([buffer[4], buffer[5], buffer[6], buffer[7]]);
-            let n_sections = u32::from_le_bytes([buffer[8], buffer[9], buffer[10], buffer[11]]);
+    //     if buffer.len() >= 12 {
+    //         let magic = &buffer[0..4];
+    //         let version = u32::from_le_bytes([buffer[4], buffer[5], buffer[6], buffer[7]]);
+    //         let n_sections = u32::from_le_bytes([buffer[8], buffer[9], buffer[10], buffer[11]]);
             
-            println!("🔤 Magic: {:?}", String::from_utf8_lossy(magic));
-            println!("📋 Version: {}", version);
-            println!("📦 Number of sections: {}", n_sections);
+    //         println!("🔤 Magic: {:?}", String::from_utf8_lossy(magic));
+    //         println!("📋 Version: {}", version);
+    //         println!("📦 Number of sections: {}", n_sections);
             
-            if buffer.len() >= 16 {
-                let section1_type = u32::from_le_bytes([buffer[12], buffer[13], buffer[14], buffer[15]]);
-                println!("📄 Section 1 type: {}", section1_type);
-            }
+    //         if buffer.len() >= 16 {
+    //             let section1_type = u32::from_le_bytes([buffer[12], buffer[13], buffer[14], buffer[15]]);
+    //             println!("📄 Section 1 type: {}", section1_type);
+    //         }
             
-            // Debug prime number
-            if buffer.len() >= 28 + self.n32 * 4 {
-                let mut prime_bytes = vec![0u8; self.n32 * 4];
-                prime_bytes.copy_from_slice(&buffer[28..28 + self.n32 * 4]);
-                let extracted_prime = F::from_bytes_le(&prime_bytes);
-                println!("🔢 Extracted prime bytes: {:02x?}", &prime_bytes[..8]); // Show first 8 bytes
-                println!("🔢 Stored prime bytes: {:02x?}", &self.prime.to_bytes_le()[..8]); // Show first 8 bytes
-                println!("🔢 Prime match: {}", F::eq(&extracted_prime, &self.prime));
-            }
-        }
-    }
+    //         // Debug prime number
+    //         if buffer.len() >= 28 + self.n32 * 4 {
+    //             let mut prime_bytes = vec![0u8; self.n32 * 4];
+    //             prime_bytes.copy_from_slice(&buffer[28..28 + self.n32 * 4]);
+    //             let extracted_prime = F::from_bytes_le(&prime_bytes);
+    //             println!("🔢 Extracted prime bytes: {:02x?}", &prime_bytes[..8]); // Show first 8 bytes
+    //             println!("🔢 Stored prime bytes: {:02x?}", &self.prime.to_bytes_le()[..8]); // Show first 8 bytes
+    //             println!("🔢 Prime match: {}", F::eq(&extracted_prime, &self.prime));
+    //         }
+    //     }
+    // }
 
     /// Convert u64 to ScalarField
     fn u64_to_scalar_field(&self, value: u64) -> ScalarField {
