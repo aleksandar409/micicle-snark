@@ -35,7 +35,7 @@ pub struct WitnessCalculator {
 impl Drop for WitnessCalculator {
     fn drop(&mut self) {
         // Clean up GPU stream if it exists
-        if let Some(stream) = self.stream.take() {
+        if let Some(mut stream) = self.stream.take() {
             if let Err(e) = stream.destroy() {
                 eprintln!("Warning: Failed to destroy IcicleStream: {:?}", e);
             }
