@@ -32,6 +32,17 @@ pub struct WitnessCalculator {
     stream: Option<IcicleStream>,
 }
 
+impl Drop for WitnessCalculator {
+    fn drop(&mut self) {
+        // Clean up GPU stream if it exists
+        if let Some(stream) = self.stream.take() {
+            if let Err(e) = stream.destroy() {
+                eprintln!("Warning: Failed to destroy IcicleStream: {:?}", e);
+            }
+        }
+    }
+}
+
 impl WitnessCalculator {
     /// Create a new witness calculator from a WASM file
     pub fn new(wasm_path: &str, device: Option<&str>) -> Result<Self, Box<dyn std::error::Error>> {
