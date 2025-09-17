@@ -1,17 +1,14 @@
 use crate::{
-    conversions::from_u8,
     file_wrapper::{FileWrapper, Section, Wtsn},
     F,
 };
 use icicle_bn254::curve::ScalarField;
-use icicle_core::traits::{FieldImpl, MontgomeryConvertible};
+use icicle_core::traits::{FieldImpl};
 use num_bigint::BigUint;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::fs::{File, OpenOptions};
-use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
-use std::mem;
-use std::path::Path;
+use std::fs::{File};
+use std::io::{BufWriter, Write};
 use wasmtime::*;
 use anyhow::Result;
 
