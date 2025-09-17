@@ -731,16 +731,6 @@ impl WitnessCalculator {
         let extract_start = Instant::now();
         println!("🔥 GPU witness extraction: {} witnesses", self.witness_size);
         
-        let stream = self.stream.as_ref().unwrap();
-        
-        // Allocate GPU memory for witness data
-        let alloc_start = Instant::now();
-        let mut d_witness_data = DeviceVec::device_malloc_async(
-            self.witness_size * self.n32,
-            stream
-        ).map_err(|e| format!("Failed to allocate GPU memory: {:?}", e))?;
-        println!("💾 GPU memory allocation: {:.2}ms", alloc_start.elapsed().as_millis());
-        
         // Process witness data in batches
         let batch_size = 1024; // Process 1024 witnesses at a time
         let num_batches = (self.witness_size + batch_size - 1) / batch_size;
@@ -773,6 +763,17 @@ impl WitnessCalculator {
                 }
             }
         }
+        
+        // Now get the stream reference for GPU operations
+        let stream = self.stream.as_ref().unwrap();
+        
+        // Allocate GPU memory for witness data
+        let alloc_start = Instant::now();
+        let mut d_witness_data = DeviceVec::device_malloc_async(
+            self.witness_size * self.n32,
+            stream
+        ).map_err(|e| format!("Failed to allocate GPU memory: {:?}", e))?;
+        println!("💾 GPU memory allocation: {:.2}ms", alloc_start.elapsed().as_millis());
         
         // Copy to GPU memory
         let copy_start = Instant::now();
