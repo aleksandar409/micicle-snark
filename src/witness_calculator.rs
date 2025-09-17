@@ -436,6 +436,7 @@ impl WitnessCalculator {
         buffer[24..28].copy_from_slice(&(n8 as u32).to_le_bytes());
 
         // Get prime number from WASM
+        println!("🔢 CPU: Extracting prime from WASM at runtime");
         if let Ok(get_raw_prime) = self.wasm_instance.get_typed_func::<(), ()>(&mut self.wasm_store, "getRawPrime") {
             get_raw_prime.call(&mut self.wasm_store, ())?;
         }
@@ -619,10 +620,20 @@ impl WitnessCalculator {
         buffer[pos..pos+4].copy_from_slice(&(n8 as u32).to_le_bytes());
         pos += 4;
         
-        // Write prime - little endian
-        let prime_bytes = self.prime.to_bytes_le();
-        buffer[pos..pos+n8].copy_from_slice(&prime_bytes[..n8]);
-        pos += n8;
+        // Get prime number from WASM (same as CPU version)
+        println!("🔢 GPU: Extracting prime from WASM at runtime");
+        if let Ok(get_raw_prime) = self.wasm_instance.get_typed_func::<(), ()>(&mut self.wasm_store, "getRawPrime") {
+            get_raw_prime.call(&mut self.wasm_store, ())?;
+        }
+
+        // Write prime number - little endian (same as CPU version)
+        for j in 0..self.n32 {
+            if let Ok(read_shared_rw_memory) = self.wasm_instance.get_typed_func::<i32, i32>(&mut self.wasm_store, "readSharedRWMemory") {
+                let value = read_shared_rw_memory.call(&mut self.wasm_store, j as i32)?;
+                buffer[pos..pos+4].copy_from_slice(&(value as u32).to_le_bytes());
+                pos += 4;
+            }
+        }
         
         // Write witness size - little endian (inside section 1, matches CPU)
         buffer[pos..pos+4].copy_from_slice(&(self.witness_size as u32).to_le_bytes());
@@ -756,6 +767,16 @@ impl WitnessCalculator {
             if buffer.len() >= 16 {
                 let section1_type = u32::from_le_bytes([buffer[12], buffer[13], buffer[14], buffer[15]]);
                 println!("📄 Section 1 type: {}", section1_type);
+            }
+            
+            // Debug prime number
+            if buffer.len() >= 28 + self.n32 * 4 {
+                let mut prime_bytes = vec![0u8; self.n32 * 4];
+                prime_bytes.copy_from_slice(&buffer[28..28 + self.n32 * 4]);
+                let extracted_prime = F::from_bytes_le(&prime_bytes);
+                println!("🔢 Extracted prime: {}", extracted_prime.to_hex());
+                println!("🔢 Stored prime: {}", self.prime.to_hex());
+                println!("🔢 Prime match: {}", F::eq(&extracted_prime, &self.prime));
             }
         }
     }
