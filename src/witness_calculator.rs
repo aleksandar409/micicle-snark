@@ -14,6 +14,7 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::fs::{File};
 use std::io::{BufWriter, Write};
+use std::time::Instant;
 use wasmtime::*;
 use anyhow::Result;
 
@@ -172,35 +173,62 @@ impl WitnessCalculator {
 
     /// Calculate witness from input and generate WTNS binary format
     pub fn calculate_wtns_bin(&mut self, input: &HashMap<String, Value>) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let total_start = Instant::now();
+        println!("🚀 Starting witness calculation on device: {}", self.device);
+        
         // Initialize the WASM instance
+        let init_start = Instant::now();
         if let Ok(init) = self.wasm_instance.get_typed_func::<i32, ()>(&mut self.wasm_store, "init") {
             init.call(&mut self.wasm_store, 0)?; // 0 = no sanity check
         }
+        println!("⏱️  WASM initialization: {:.2}ms", init_start.elapsed().as_millis());
         
         // Use GPU acceleration if available
-        if self.device != "CPU" && self.stream.is_some() {
+        let result = if self.device != "CPU" && self.stream.is_some() {
+            println!("🔥 Using GPU acceleration");
             self.gpu_calculate_wtns_bin(input)
         } else {
+            println!("💻 Using CPU processing");
             // Set input signals
+            let input_start = Instant::now();
             self.set_input_signals(input)?;
+            println!("⏱️  Input processing: {:.2}ms", input_start.elapsed().as_millis());
             
             // Generate the WTNS binary format (this will extract witness internally)
-            self.generate_wtns_binary()
-        }
+            let wtns_start = Instant::now();
+            let result = self.generate_wtns_binary()?;
+            println!("⏱️  WTNS generation: {:.2}ms", wtns_start.elapsed().as_millis());
+            Ok(result)
+        };
+        
+        println!("✅ Total witness calculation: {:.2}ms", total_start.elapsed().as_millis());
+        result
     }
 
     /// GPU-accelerated witness calculation
     fn gpu_calculate_wtns_bin(&mut self, input: &HashMap<String, Value>) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let gpu_total_start = Instant::now();
+        println!("🔥 Starting GPU-accelerated witness calculation");
+        
         // Initialize the WASM instance
+        let init_start = Instant::now();
         if let Ok(init) = self.wasm_instance.get_typed_func::<i32, ()>(&mut self.wasm_store, "init") {
             init.call(&mut self.wasm_store, 0)?; // 0 = no sanity check
         }
+        println!("⏱️  GPU WASM initialization: {:.2}ms", init_start.elapsed().as_millis());
         
         // GPU-accelerated input processing
+        let gpu_input_start = Instant::now();
         self.gpu_set_input_signals(input)?;
+        println!("⏱️  GPU input processing: {:.2}ms", gpu_input_start.elapsed().as_millis());
         
         // GPU-accelerated witness generation
-        self.gpu_generate_wtns_binary()
+        let gpu_wtns_start = Instant::now();
+        let result = self.gpu_generate_wtns_binary()?;
+        println!("⏱️  GPU WTNS generation: {:.2}ms", gpu_wtns_start.elapsed().as_millis());
+        
+        println!("✅ GPU total processing: {:.2}ms", gpu_total_start.elapsed().as_millis());
+        Ok(result)
     }
     
     /// Set input signals in the WASM instance
@@ -456,17 +484,27 @@ impl WitnessCalculator {
 
     /// GPU-accelerated input signal processing
     fn gpu_set_input_signals(&mut self, input: &HashMap<String, Value>) -> Result<(), Box<dyn std::error::Error>> {
+        let gpu_input_start = Instant::now();
+        println!("🔥 GPU input processing: {} signals", input.len());
+        
         // Process inputs in parallel batches
         let input_vec: Vec<_> = input.iter().collect();
         let batch_size = 64; // Process 64 inputs at a time
+        let num_batches = (input_vec.len() + batch_size - 1) / batch_size;
+        println!("📦 Processing {} batches of size {}", num_batches, batch_size);
         
-        for batch in input_vec.chunks(batch_size) {
+        for (batch_idx, batch) in input_vec.chunks(batch_size).enumerate() {
+            let batch_start = Instant::now();
+            
             // Parallel FNV hashing for signal names
+            let hash_start = Instant::now();
             let signal_hashes: Vec<u64> = batch.iter()
                 .map(|(key, _)| self.fnv_hash(key))
                 .collect();
+            println!("🔑 Batch {} hashing: {:.2}ms", batch_idx, hash_start.elapsed().as_millis());
             
             // Process each signal in the batch
+            let process_start = Instant::now();
             for ((key, value), &signal_hash) in batch.iter().zip(signal_hashes.iter()) {
                 let h_msb = (signal_hash >> 32) as i32;
                 let h_lsb = (signal_hash & 0xFFFFFFFF) as i32;
@@ -491,8 +529,11 @@ impl WitnessCalculator {
                     }
                 }
             }
+            println!("⚡ Batch {} processing: {:.2}ms", batch_idx, process_start.elapsed().as_millis());
+            println!("📊 Batch {} total: {:.2}ms", batch_idx, batch_start.elapsed().as_millis());
         }
         
+        println!("✅ GPU input processing complete: {:.2}ms", gpu_input_start.elapsed().as_millis());
         Ok(())
     }
 
@@ -598,22 +639,33 @@ impl WitnessCalculator {
 
     /// GPU-accelerated witness data extraction
     fn gpu_extract_witness_data(&mut self) -> Result<DeviceVec<u32>, Box<dyn std::error::Error>> {
+        let extract_start = Instant::now();
+        println!("🔥 GPU witness extraction: {} witnesses", self.witness_size);
+        
         let stream = self.stream.as_ref().unwrap();
+        
         // Allocate GPU memory for witness data
+        let alloc_start = Instant::now();
         let mut d_witness_data = DeviceVec::device_malloc_async(
             self.witness_size * self.n32,
             stream
         ).map_err(|e| format!("Failed to allocate GPU memory: {:?}", e))?;
+        println!("💾 GPU memory allocation: {:.2}ms", alloc_start.elapsed().as_millis());
         
         // Process witness data in batches
         let batch_size = 1024; // Process 1024 witnesses at a time
+        let num_batches = (self.witness_size + batch_size - 1) / batch_size;
         let mut host_witness_data = vec![0u32; self.witness_size * self.n32];
         
-        for batch_start in (0..self.witness_size).step_by(batch_size) {
-            let batch_end = (batch_start + batch_size).min(self.witness_size);
+        println!("📦 Processing {} witness batches of size {}", num_batches, batch_size);
+        
+        for batch_idx in 0..num_batches {
+            let batch_start_idx = batch_idx * batch_size;
+            let batch_end_idx = (batch_start_idx + batch_size).min(self.witness_size);
+            let batch_start = Instant::now();
             
             // Extract witness data for this batch
-            for i in batch_start..batch_end {
+            for i in batch_start_idx..batch_end_idx {
                 if let Ok(get_witness) = self.wasm_instance.get_typed_func::<i32, ()>(&mut self.wasm_store, "getWitness") {
                     get_witness.call(&mut self.wasm_store, i as i32)?;
                     
@@ -625,13 +677,17 @@ impl WitnessCalculator {
                     }
                 }
             }
+            println!("⚡ Witness batch {} ({}-{}): {:.2}ms", batch_idx, batch_start_idx, batch_end_idx, batch_start.elapsed().as_millis());
         }
         
         // Copy to GPU memory
+        let copy_start = Instant::now();
         let host_slice = HostSlice::from_slice(&host_witness_data);
         d_witness_data.copy_from_host_async(host_slice, stream)
             .map_err(|e| format!("Failed to copy data to GPU: {:?}", e))?;
+        println!("📤 GPU data copy: {:.2}ms", copy_start.elapsed().as_millis());
         
+        println!("✅ GPU witness extraction complete: {:.2}ms", extract_start.elapsed().as_millis());
         Ok(d_witness_data)
     }
 
@@ -642,16 +698,23 @@ impl WitnessCalculator {
         buffer: &mut [u8],
         start_pos: usize,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        let format_start = Instant::now();
+        println!("🔥 GPU witness formatting: {} witnesses", self.witness_size);
+        
         let stream = self.stream.as_ref().unwrap();
+        
         // Copy witness data back to host for formatting
+        let copy_start = Instant::now();
         let mut host_witness_data = vec![0u32; self.witness_size * self.n32];
         let host_slice = HostSlice::from_mut_slice(&mut host_witness_data);
         witness_data.copy_to_host_async(host_slice, stream)
             .map_err(|e| format!("Failed to copy data from GPU: {:?}", e))?;
         stream.synchronize()
             .map_err(|e| format!("Failed to synchronize stream: {:?}", e))?;
+        println!("📥 GPU data copy back: {:.2}ms", copy_start.elapsed().as_millis());
         
         // Format witness data into buffer
+        let format_data_start = Instant::now();
         let mut pos = start_pos;
         for i in 0..self.witness_size {
             for j in 0..self.n32 {
@@ -660,7 +723,9 @@ impl WitnessCalculator {
                 pos += 4;
             }
         }
+        println!("📝 Data formatting: {:.2}ms", format_data_start.elapsed().as_millis());
         
+        println!("✅ GPU witness formatting complete: {:.2}ms", format_start.elapsed().as_millis());
         Ok(())
     }
 
@@ -691,12 +756,27 @@ pub fn wtns_calculate(
     wtns_path: &str,
     device: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let total_start = Instant::now();
+    println!("🎯 Starting witness calculation for: {}", wtns_path);
+    
+    // Initialize calculator
+    let init_start = Instant::now();
     let mut calculator = WitnessCalculator::new(wasm_path, device)?;
+    println!("⏱️  Calculator initialization: {:.2}ms", init_start.elapsed().as_millis());
+    
+    // Calculate witness
+    let calc_start = Instant::now();
     let wtns_data = calculator.calculate_wtns_bin(input)?;
+    println!("⏱️  Witness calculation: {:.2}ms", calc_start.elapsed().as_millis());
     
     // Write to file
+    let write_start = Instant::now();
     let mut file = File::create(wtns_path)?;
     file.write_all(&wtns_data)?;
+    println!("⏱️  File writing: {:.2}ms", write_start.elapsed().as_millis());
+    
+    println!("🎉 Total witness generation: {:.2}ms", total_start.elapsed().as_millis());
+    println!("📁 Witness file saved: {}", wtns_path);
     
     Ok(())
 }
