@@ -488,7 +488,6 @@ impl WitnessCalculator {
 
     /// GPU-accelerated input signal processing
     fn gpu_set_input_signals(&mut self, input: &HashMap<String, Value>) -> Result<(), Box<dyn std::error::Error>> {
-        let gpu_input_start = Instant::now();
         println!("🔥 GPU input processing: {} signals", input.len());
         
         // Process inputs in parallel batches
@@ -498,8 +497,6 @@ impl WitnessCalculator {
         println!("📦 Processing {} batches of size {}", num_batches, batch_size);
         
         for (batch_idx, batch) in input_vec.chunks(batch_size).enumerate() {
-            let batch_start = Instant::now();
-            
             // Parallel FNV hashing for signal names
             let hash_start = Instant::now();
             let signal_hashes: Vec<u64> = batch.iter()
@@ -534,10 +531,8 @@ impl WitnessCalculator {
                 }
             }
             println!("⚡ Batch {} processing: {:.2}ms", batch_idx, process_start.elapsed().as_millis());
-            println!("📊 Batch {} total: {:.2}ms", batch_idx, batch_start.elapsed().as_millis());
         }
         
-        println!("✅ GPU input processing complete: {:.2}ms", gpu_input_start.elapsed().as_millis());
         Ok(())
     }
 
@@ -698,7 +693,6 @@ impl WitnessCalculator {
                     }
                 }
             }
-            println!("⚡ Witness batch {} ({}-{}): {:.2}ms", batch_idx, batch_start_idx, batch_end_idx, batch_start.elapsed().as_millis());
         }
         
         // Copy to GPU memory
