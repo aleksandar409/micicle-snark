@@ -456,8 +456,6 @@ impl WitnessCalculator {
 
     /// GPU-accelerated input signal processing
     fn gpu_set_input_signals(&mut self, input: &HashMap<String, Value>) -> Result<(), Box<dyn std::error::Error>> {
-        let stream = self.stream.as_ref().unwrap();
-        
         // Process inputs in parallel batches
         let input_vec: Vec<_> = input.iter().collect();
         let batch_size = 64; // Process 64 inputs at a time
@@ -481,7 +479,7 @@ impl WitnessCalculator {
                     }
                     
                     // GPU-accelerated value flattening
-                    let values = self.gpu_flatten_input_value(value, signal_size as usize, stream)?;
+                    let values = self.gpu_flatten_input_value(value, signal_size as usize)?;
                     
                     // Set input signals
                     for (i, value) in values.iter().enumerate() {
@@ -499,7 +497,7 @@ impl WitnessCalculator {
     }
 
     /// GPU-accelerated input value flattening
-    fn gpu_flatten_input_value(&self, value: &Value, expected_size: usize, stream: &IcicleStream) -> Result<Vec<ScalarField>, Box<dyn std::error::Error>> {
+    fn gpu_flatten_input_value(&self, value: &Value, expected_size: usize) -> Result<Vec<ScalarField>, Box<dyn std::error::Error>> {
         match value {
             Value::Number(n) => {
                 if let Some(v) = n.as_u64() {
@@ -523,7 +521,7 @@ impl WitnessCalculator {
             Value::Array(arr) => {
                 let mut result = Vec::with_capacity(expected_size);
                 for item in arr {
-                    let flattened = self.gpu_flatten_input_value(item, 1, stream)?;
+                    let flattened = self.gpu_flatten_input_value(item, 1)?;
                     result.extend(flattened);
                 }
                 if result.len() != expected_size {
@@ -540,15 +538,13 @@ impl WitnessCalculator {
 
     /// GPU-accelerated WTNS binary generation
     fn gpu_generate_wtns_binary(&mut self) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-        let stream = self.stream.as_ref().unwrap();
-        
         // Calculate buffer size
         let n8 = self.n32 * 4;
         let buffer_size = (self.witness_size * self.n32 + self.n32 + 11) * 4;
         let mut buffer = vec![0u8; buffer_size];
         
         // GPU-accelerated witness data extraction
-        let witness_data = self.gpu_extract_witness_data(stream)?;
+        let witness_data = self.gpu_extract_witness_data()?;
         
         // Write header (CPU - small data)
         let mut pos = 0;
@@ -595,13 +591,14 @@ impl WitnessCalculator {
         pos += 8;
         
         // GPU-accelerated witness data formatting
-        self.gpu_format_witness_data(&witness_data, &mut buffer, pos, stream)?;
+        self.gpu_format_witness_data(&witness_data, &mut buffer, pos)?;
         
         Ok(buffer)
     }
 
     /// GPU-accelerated witness data extraction
-    fn gpu_extract_witness_data(&mut self, stream: &IcicleStream) -> Result<DeviceVec<u32>, Box<dyn std::error::Error>> {
+    fn gpu_extract_witness_data(&mut self) -> Result<DeviceVec<u32>, Box<dyn std::error::Error>> {
+        let stream = self.stream.as_ref().unwrap();
         // Allocate GPU memory for witness data
         let mut d_witness_data = DeviceVec::device_malloc_async(
             self.witness_size * self.n32,
@@ -644,8 +641,8 @@ impl WitnessCalculator {
         witness_data: &DeviceVec<u32>,
         buffer: &mut [u8],
         start_pos: usize,
-        stream: &IcicleStream,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        let stream = self.stream.as_ref().unwrap();
         // Copy witness data back to host for formatting
         let mut host_witness_data = vec![0u32; self.witness_size * self.n32];
         let host_slice = HostSlice::from_mut_slice(&mut host_witness_data);
