@@ -1,5 +1,5 @@
 use crate::{
-    file_wrapper::{FileWrapper, Section, Wtsn},
+    file_wrapper::{FileWrapper, Wtsn},
     F,
 };
 use icicle_bn254::curve::ScalarField;
@@ -54,15 +54,50 @@ impl WitnessCalculator {
         });
         linker.define(&mut store, "runtime", "exceptionHandler", exception_handler)?;
         
-        let log_func = Func::wrap(&mut store, |_caller: Caller<'_, ()>, _a: i32| {
+        let print_error_message = Func::wrap(&mut store, |_caller: Caller<'_, ()>| {
             // No-op implementation
         });
-        linker.define(&mut store, "runtime", "log", log_func)?;
+        linker.define(&mut store, "runtime", "printErrorMessage", print_error_message)?;
+        
+        let write_buffer_message = Func::wrap(&mut store, |_caller: Caller<'_, ()>| {
+            // No-op implementation
+        });
+        linker.define(&mut store, "runtime", "writeBufferMessage", write_buffer_message)?;
+        
+        let show_shared_rw_memory = Func::wrap(&mut store, |_caller: Caller<'_, ()>| {
+            // No-op implementation
+        });
+        linker.define(&mut store, "runtime", "showSharedRWMemory", show_shared_rw_memory)?;
         
         let error_func = Func::wrap(&mut store, |_caller: Caller<'_, ()>, _code: i32, _pstr: i32, _a: i32, _b: i32, _c: i32, _d: i32| {
             // No-op implementation
         });
         linker.define(&mut store, "runtime", "error", error_func)?;
+        
+        let log_func = Func::wrap(&mut store, |_caller: Caller<'_, ()>, _a: i32| {
+            // No-op implementation
+        });
+        linker.define(&mut store, "runtime", "log", log_func)?;
+        
+        let log_get_signal = Func::wrap(&mut store, |_caller: Caller<'_, ()>, _signal: i32, _pval: i32| {
+            // No-op implementation
+        });
+        linker.define(&mut store, "runtime", "logGetSignal", log_get_signal)?;
+        
+        let log_set_signal = Func::wrap(&mut store, |_caller: Caller<'_, ()>, _signal: i32, _pval: i32| {
+            // No-op implementation
+        });
+        linker.define(&mut store, "runtime", "logSetSignal", log_set_signal)?;
+        
+        let log_start_component = Func::wrap(&mut store, |_caller: Caller<'_, ()>, _cidx: i32| {
+            // No-op implementation
+        });
+        linker.define(&mut store, "runtime", "logStartComponent", log_start_component)?;
+        
+        let log_finish_component = Func::wrap(&mut store, |_caller: Caller<'_, ()>, _cidx: i32| {
+            // No-op implementation
+        });
+        linker.define(&mut store, "runtime", "logFinishComponent", log_finish_component)?;
         
         let instance = linker.instantiate(&mut store, &module)?;
         
