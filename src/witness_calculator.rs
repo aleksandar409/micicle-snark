@@ -163,11 +163,8 @@ impl WitnessCalculator {
         // Set input signals
         self.set_input_signals(input)?;
         
-        // Calculate witness by calling the circuit
-        let witness = self.extract_witness()?;
-        
-        // Generate the WTNS binary format
-        self.generate_wtns_binary(&witness)
+        // Generate the WTNS binary format (this will extract witness internally)
+        self.generate_wtns_binary()
     }
     
     /// Set input signals in the WASM instance
@@ -339,64 +336,82 @@ impl WitnessCalculator {
     }
 
     /// Generate WTNS binary format compatible with snarkjs
-    fn generate_wtns_binary(&self, witness: &[ScalarField]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-        let witness_size = witness.len();
+    fn generate_wtns_binary(&mut self) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
         let n8 = self.n32 * 4; // 32-bit words to bytes
         
-        // Calculate buffer size: header + prime + witness data
-        let buffer_size = 4 + 4 + 4 + // "wtns" + version + sections
-                         4 + 8 + 4 + n8 + 4 + // section 1: id + length + n8 + prime + witness_size
-                         4 + 8 + (n8 * witness_size); // section 2: id + length + witness data
-        
+        // Calculate buffer size exactly like JavaScript: witnessSize * n32 + n32 + 11
+        let buffer_size = (self.witness_size * self.n32 + self.n32 + 11) * 4;
         let mut buffer = vec![0u8; buffer_size];
-        let mut pos = 0;
+        
+        // Get a mutable view of the buffer as u32 array
+        let buff32: &mut [u32] = unsafe { 
+            std::slice::from_raw_parts_mut(buffer.as_mut_ptr() as *mut u32, buffer.len() / 4) 
+        };
 
         // Write "wtns" magic
-        buffer[pos..pos + 4].copy_from_slice(b"wtns");
-        pos += 4;
+        buffer[0] = b'w';
+        buffer[1] = b't';
+        buffer[2] = b'n';
+        buffer[3] = b's';
 
-        // Write version (2)
-        buffer[pos..pos + 4].copy_from_slice(&2u32.to_le_bytes());
-        pos += 4;
+        // Write version (2) - this goes to buff32[1]
+        buff32[1] = 2;
 
-        // Write number of sections (2)
-        buffer[pos..pos + 4].copy_from_slice(&2u32.to_le_bytes());
-        pos += 4;
+        // Write number of sections (2) - this goes to buff32[2]
+        buff32[2] = 2;
 
         // Section 1: Header
-        buffer[pos..pos + 4].copy_from_slice(&1u32.to_le_bytes()); // section id
-        pos += 4;
+        buff32[3] = 1; // section id
 
-        let section1_length = 8 + n8 + 4; // length + n8 + prime + witness_size
-        buffer[pos..pos + 8].copy_from_slice(&(section1_length as u64).to_le_bytes());
-        pos += 8;
+        let section1_length = 8 + n8; // length + n8 + prime + witness_size
+        let section1_length_hex = format!("{:016x}", section1_length);
+        buff32[4] = u32::from_str_radix(&section1_length_hex[0..8], 16).unwrap_or(0);
+        buff32[5] = u32::from_str_radix(&section1_length_hex[8..16], 16).unwrap_or(0);
 
         // Write n8
-        buffer[pos..pos + 4].copy_from_slice(&(n8 as u32).to_le_bytes());
-        pos += 4;
+        buff32[6] = n8 as u32;
 
-        // Write prime number
-        let prime_bytes = self.prime.to_bytes_le();
-        buffer[pos..pos + n8].copy_from_slice(&prime_bytes[..n8]);
-        pos += n8;
+        // Get prime number from WASM
+        if let Ok(get_raw_prime) = self.wasm_instance.get_typed_func::<(), ()>(&mut self.wasm_store, "getRawPrime") {
+            get_raw_prime.call(&mut self.wasm_store, ())?;
+        }
+
+        let mut pos = 7;
+        for j in 0..self.n32 {
+            if let Ok(read_shared_rw_memory) = self.wasm_instance.get_typed_func::<i32, i32>(&mut self.wasm_store, "readSharedRWMemory") {
+                let value = read_shared_rw_memory.call(&mut self.wasm_store, j as i32)?;
+                buff32[pos + j] = value as u32;
+            }
+        }
+        pos += self.n32;
 
         // Write witness size
-        buffer[pos..pos + 4].copy_from_slice(&(witness_size as u32).to_le_bytes());
-        pos += 4;
+        buff32[pos] = self.witness_size as u32;
+        pos += 1;
 
         // Section 2: Witness data
-        buffer[pos..pos + 4].copy_from_slice(&2u32.to_le_bytes()); // section id
-        pos += 4;
+        buff32[pos] = 2; // section id
+        pos += 1;
 
-        let section2_length = n8 * witness_size;
-        buffer[pos..pos + 8].copy_from_slice(&(section2_length as u64).to_le_bytes());
-        pos += 8;
+        let section2_length = n8 * self.witness_size;
+        let section2_length_hex = format!("{:016x}", section2_length);
+        buff32[pos] = u32::from_str_radix(&section2_length_hex[0..8], 16).unwrap_or(0);
+        buff32[pos + 1] = u32::from_str_radix(&section2_length_hex[8..16], 16).unwrap_or(0);
+        pos += 2;
 
         // Write witness data
-        for &witness_value in witness {
-            let witness_bytes = witness_value.to_bytes_le();
-            buffer[pos..pos + n8].copy_from_slice(&witness_bytes[..n8]);
-            pos += n8;
+        for i in 0..self.witness_size {
+            if let Ok(get_witness) = self.wasm_instance.get_typed_func::<i32, ()>(&mut self.wasm_store, "getWitness") {
+                get_witness.call(&mut self.wasm_store, i as i32)?;
+            }
+            
+            for j in 0..self.n32 {
+                if let Ok(read_shared_rw_memory) = self.wasm_instance.get_typed_func::<i32, i32>(&mut self.wasm_store, "readSharedRWMemory") {
+                    let value = read_shared_rw_memory.call(&mut self.wasm_store, j as i32)?;
+                    buff32[pos + j] = value as u32;
+                }
+            }
+            pos += self.n32;
         }
 
         Ok(buffer)
