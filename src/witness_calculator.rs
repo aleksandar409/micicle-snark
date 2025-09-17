@@ -304,7 +304,27 @@ impl WitnessCalculator {
                 }
                 Ok(result)
             }
-            _ => Ok(vec![]),
+            Value::Bool(b) => {
+                // Convert boolean to field element (0 or 1)
+                let mut field_bytes = [0u32; 8];
+                field_bytes[0] = if *b { 1 } else { 0 };
+                Ok(vec![ScalarField::from(field_bytes)])
+            }
+            _ => {
+                // For any other type, try to convert to string and parse as number
+                if let Some(s) = value.as_str() {
+                    if let Ok(num) = s.parse::<u64>() {
+                        let mut field_bytes = [0u32; 8];
+                        field_bytes[0] = (num & 0xFFFFFFFF) as u32;
+                        field_bytes[1] = ((num >> 32) & 0xFFFFFFFF) as u32;
+                        Ok(vec![ScalarField::from(field_bytes)])
+                    } else {
+                        Err(format!("Cannot parse string as number: {}", s).into())
+                    }
+                } else {
+                    Err(format!("Unsupported value type: {:?}", value).into())
+                }
+            }
         }
     }
     
