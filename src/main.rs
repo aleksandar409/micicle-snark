@@ -24,6 +24,7 @@ enum Command {
         input: String,
         wasm: String,
         witness: String,
+        device: String,
     }
 }
 
@@ -50,7 +51,8 @@ impl Command {
             Witness Options:\n\
             --input <path>      Path to the input JSON file\n\
             --wasm <path>       Path to the WASM file\n\
-            --witness <path>    Path to the witness output file\n\n\
+            --witness <path>    Path to the witness output file\n\
+            --device <device>   Set the computation device (default: CUDA)\n\n\
             --help              Show this message and exit"
         );
     }
@@ -135,12 +137,14 @@ impl Command {
                 let mut input = "input.json".to_string();
                 let mut wasm = "circuit.wasm".to_string();
                 let mut witness = "witness.wtns".to_string();
+                let mut device = "CUDA".to_string();
 
                 while let Some(arg) = parts.next() {
                     match arg {
                         "--input" => input = parts.next()?.to_string(),
                         "--wasm" => wasm = parts.next()?.to_string(),
                         "--witness" => witness = parts.next()?.to_string(),
+                        "--device" => device = parts.next()?.to_string(),
                         _ => Command::print_help(),
                     }
                 }
@@ -149,6 +153,7 @@ impl Command {
                     input,
                     wasm,
                     witness,
+                    device,
                 })
             }
             _ => None,
@@ -215,11 +220,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 println!("COMMAND_COMPLETED");
             }
-            Some(Command::Witness { input, wasm, witness }) => {
+            Some(Command::Witness { input, wasm, witness, device }) => {
                 let input_content = std::fs::read_to_string(&input)
                     .unwrap_or_else(|_| panic!("Failed to read input file: {}", input));
                 
-                calculate_witness(&input_content, &wasm, &witness)
+                calculate_witness(&input_content, &wasm, &witness, &device)
                     .unwrap_or_else(|e| panic!("Failed to calculate witness: {}", e));
                 
                 println!("COMMAND_COMPLETED");

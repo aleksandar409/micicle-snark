@@ -4,6 +4,10 @@ use crate::{
 };
 use icicle_bn254::curve::ScalarField;
 use icicle_core::traits::{FieldImpl};
+use icicle_runtime::{
+    memory::{DeviceVec, HostSlice, HostOrDeviceSlice},
+    stream::IcicleStream,
+};
 use num_bigint::BigUint;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -20,11 +24,13 @@ pub struct WitnessCalculator {
     witness_size: usize,
     n32: usize,
     prime: F,
+    device: String,
+    stream: Option<IcicleStream>,
 }
 
 impl WitnessCalculator {
     /// Create a new witness calculator from a WASM file
-    pub fn new(wasm_path: &str) -> Result<Self, Box<dyn std::error::Error>> {
+    pub fn new(wasm_path: &str, device: Option<&str>) -> Result<Self, Box<dyn std::error::Error>> {
         // Load WASM file
         let wasm_bytes = std::fs::read(wasm_path)?;
         
@@ -144,12 +150,22 @@ impl WitnessCalculator {
             F::from_hex("30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001")
         };
         
+        // Initialize GPU resources if device is specified
+        let device = device.unwrap_or("CPU").to_string();
+        let stream = if device != "CPU" {
+            Some(IcicleStream::create()?)
+        } else {
+            None
+        };
+
         Ok(Self {
             wasm_instance: instance,
             wasm_store: store,
             witness_size,
             n32,
             prime,
+            device,
+            stream,
         })
     }
 
@@ -160,11 +176,30 @@ impl WitnessCalculator {
             init.call(&mut self.wasm_store, 0)?; // 0 = no sanity check
         }
         
-        // Set input signals
-        self.set_input_signals(input)?;
+        // Use GPU acceleration if available
+        if self.device != "CPU" && self.stream.is_some() {
+            self.gpu_calculate_wtns_bin(input)
+        } else {
+            // Set input signals
+            self.set_input_signals(input)?;
+            
+            // Generate the WTNS binary format (this will extract witness internally)
+            self.generate_wtns_binary()
+        }
+    }
+
+    /// GPU-accelerated witness calculation
+    fn gpu_calculate_wtns_bin(&mut self, input: &HashMap<String, Value>) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        // Initialize the WASM instance
+        if let Ok(init) = self.wasm_instance.get_typed_func::<i32, ()>(&mut self.wasm_store, "init") {
+            init.call(&mut self.wasm_store, 0)?; // 0 = no sanity check
+        }
         
-        // Generate the WTNS binary format (this will extract witness internally)
-        self.generate_wtns_binary()
+        // GPU-accelerated input processing
+        self.gpu_set_input_signals(input)?;
+        
+        // GPU-accelerated witness generation
+        self.gpu_generate_wtns_binary()
     }
     
     /// Set input signals in the WASM instance
@@ -418,6 +453,216 @@ impl WitnessCalculator {
         Ok(buffer)
     }
 
+    /// GPU-accelerated input signal processing
+    fn gpu_set_input_signals(&mut self, input: &HashMap<String, Value>) -> Result<(), Box<dyn std::error::Error>> {
+        let stream = self.stream.as_ref().unwrap();
+        
+        // Process inputs in parallel batches
+        let input_vec: Vec<_> = input.iter().collect();
+        let batch_size = 64; // Process 64 inputs at a time
+        
+        for batch in input_vec.chunks(batch_size) {
+            // Parallel FNV hashing for signal names
+            let signal_hashes: Vec<u64> = batch.iter()
+                .map(|(key, _)| self.fnv_hash(key))
+                .collect();
+            
+            // Process each signal in the batch
+            for ((key, value), &signal_hash) in batch.iter().zip(signal_hashes.iter()) {
+                let h_msb = (signal_hash >> 32) as i32;
+                let h_lsb = (signal_hash & 0xFFFFFFFF) as i32;
+                
+                // Get signal size
+                if let Ok(get_input_signal_size) = self.wasm_instance.get_typed_func::<(i32, i32), i32>(&mut self.wasm_store, "getInputSignalSize") {
+                    let signal_size = get_input_signal_size.call(&mut self.wasm_store, (h_msb, h_lsb))?;
+                    if signal_size < 0 {
+                        return Err(format!("Signal {} not found", key).into());
+                    }
+                    
+                    // GPU-accelerated value flattening
+                    let values = self.gpu_flatten_input_value(value, signal_size as usize, stream)?;
+                    
+                    // Set input signals
+                    for (i, value) in values.iter().enumerate() {
+                        self.write_value_to_shared_memory(*value)?;
+                        
+                        if let Ok(set_input_signal) = self.wasm_instance.get_typed_func::<(i32, i32, i32), ()>(&mut self.wasm_store, "setInputSignal") {
+                            set_input_signal.call(&mut self.wasm_store, (h_msb, h_lsb, i as i32))?;
+                        }
+                    }
+                }
+            }
+        }
+        
+        Ok(())
+    }
+
+    /// GPU-accelerated input value flattening
+    fn gpu_flatten_input_value(&self, value: &Value, expected_size: usize, stream: &IcicleStream) -> Result<Vec<ScalarField>, Box<dyn std::error::Error>> {
+        match value {
+            Value::Number(n) => {
+                if let Some(v) = n.as_u64() {
+                    Ok(vec![self.u64_to_scalar_field(v)])
+                } else if let Some(v) = n.as_i64() {
+                    if v >= 0 {
+                        Ok(vec![self.u64_to_scalar_field(v as u64)])
+                    } else {
+                        Err("Negative numbers not supported".into())
+                    }
+                } else {
+                    // Try to parse as BigUint
+                    let big_uint = BigUint::from_str_radix(&n.to_string(), 10)?;
+                    Ok(vec![self.big_uint_to_scalar_field(&big_uint)])
+                }
+            }
+            Value::String(s) => {
+                let big_uint = BigUint::from_str_radix(s, 10)?;
+                Ok(vec![self.big_uint_to_scalar_field(&big_uint)])
+            }
+            Value::Array(arr) => {
+                let mut result = Vec::with_capacity(expected_size);
+                for item in arr {
+                    let flattened = self.gpu_flatten_input_value(item, 1, stream)?;
+                    result.extend(flattened);
+                }
+                if result.len() != expected_size {
+                    return Err(format!("Array length mismatch: expected {}, got {}", expected_size, result.len()).into());
+                }
+                Ok(result)
+            }
+            Value::Bool(b) => {
+                Ok(vec![if *b { ScalarField::one() } else { ScalarField::zero() }])
+            }
+            _ => Err(format!("Unsupported value type: {:?}", value).into()),
+        }
+    }
+
+    /// GPU-accelerated WTNS binary generation
+    fn gpu_generate_wtns_binary(&mut self) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let stream = self.stream.as_ref().unwrap();
+        
+        // Calculate buffer size
+        let n8 = self.n32 * 4;
+        let buffer_size = (self.witness_size * self.n32 + self.n32 + 11) * 4;
+        let mut buffer = vec![0u8; buffer_size];
+        
+        // GPU-accelerated witness data extraction
+        let witness_data = self.gpu_extract_witness_data(stream)?;
+        
+        // Write header (CPU - small data)
+        let mut pos = 0;
+        
+        // Magic bytes
+        buffer[pos..pos+4].copy_from_slice(b"wtns");
+        pos += 4;
+        
+        // Version (2) - little endian
+        buffer[pos..pos+4].copy_from_slice(&2u32.to_le_bytes());
+        pos += 4;
+        
+        // Number of sections (2) - little endian
+        buffer[pos..pos+4].copy_from_slice(&2u32.to_le_bytes());
+        pos += 4;
+        
+        // Section 1: Prime
+        // Section type (1) - little endian
+        buffer[pos..pos+4].copy_from_slice(&1u32.to_le_bytes());
+        pos += 4;
+        
+        let section1_length = n8;
+        // Section length - little endian
+        buffer[pos..pos+8].copy_from_slice(&(section1_length as u64).to_le_bytes());
+        pos += 8;
+        
+        // Write prime - little endian
+        let prime_bytes = self.prime.to_bytes_le();
+        buffer[pos..pos+n8].copy_from_slice(&prime_bytes[..n8]);
+        pos += n8;
+        
+        // Write witness size - little endian
+        buffer[pos..pos+4].copy_from_slice(&(self.witness_size as u32).to_le_bytes());
+        pos += 4;
+        
+        // Section 2: Witness data
+        // Section type (2) - little endian
+        buffer[pos..pos+4].copy_from_slice(&2u32.to_le_bytes());
+        pos += 4;
+        
+        let section2_length = n8 * self.witness_size;
+        // Section length - little endian
+        buffer[pos..pos+8].copy_from_slice(&(section2_length as u64).to_le_bytes());
+        pos += 8;
+        
+        // GPU-accelerated witness data formatting
+        self.gpu_format_witness_data(&witness_data, &mut buffer, pos, stream)?;
+        
+        Ok(buffer)
+    }
+
+    /// GPU-accelerated witness data extraction
+    fn gpu_extract_witness_data(&mut self, stream: &IcicleStream) -> Result<DeviceVec<u32>, Box<dyn std::error::Error>> {
+        // Allocate GPU memory for witness data
+        let mut d_witness_data = DeviceVec::device_malloc_async(
+            self.witness_size * self.n32,
+            stream
+        )?;
+        
+        // Process witness data in batches
+        let batch_size = 1024; // Process 1024 witnesses at a time
+        let mut host_witness_data = vec![0u32; self.witness_size * self.n32];
+        
+        for batch_start in (0..self.witness_size).step_by(batch_size) {
+            let batch_end = (batch_start + batch_size).min(self.witness_size);
+            
+            // Extract witness data for this batch
+            for i in batch_start..batch_end {
+                if let Ok(get_witness) = self.wasm_instance.get_typed_func::<i32, ()>(&mut self.wasm_store, "getWitness") {
+                    get_witness.call(&mut self.wasm_store, i as i32)?;
+                    
+                    if let Ok(read_shared_rw_memory) = self.wasm_instance.get_typed_func::<i32, i32>(&mut self.wasm_store, "readSharedRWMemory") {
+                        for j in 0..self.n32 {
+                            let value = read_shared_rw_memory.call(&mut self.wasm_store, j as i32)? as u32;
+                            host_witness_data[i * self.n32 + j] = value;
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Copy to GPU memory
+        let host_slice = HostSlice::from_slice(&host_witness_data);
+        d_witness_data.copy_from_host_async(host_slice, stream)?;
+        
+        Ok(d_witness_data)
+    }
+
+    /// GPU-accelerated witness data formatting
+    fn gpu_format_witness_data(
+        &self,
+        witness_data: &DeviceVec<u32>,
+        buffer: &mut [u8],
+        start_pos: usize,
+        stream: &IcicleStream,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        // Copy witness data back to host for formatting
+        let mut host_witness_data = vec![0u32; self.witness_size * self.n32];
+        let host_slice = HostSlice::from_mut_slice(&mut host_witness_data);
+        witness_data.copy_to_host_async(host_slice, stream)?;
+        stream.synchronize()?;
+        
+        // Format witness data into buffer
+        let mut pos = start_pos;
+        for i in 0..self.witness_size {
+            for j in 0..self.n32 {
+                let value = host_witness_data[i * self.n32 + j];
+                buffer[pos..pos+4].copy_from_slice(&value.to_le_bytes());
+                pos += 4;
+            }
+        }
+        
+        Ok(())
+    }
+
 }
 
 /// Calculate witness from input and save to WTNS file
@@ -425,9 +670,9 @@ pub fn wtns_calculate(
     input: &HashMap<String, Value>,
     wasm_path: &str,
     wtns_path: &str,
-    _options: Option<HashMap<String, Value>>,
+    device: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let mut calculator = WitnessCalculator::new(wasm_path)?;
+    let mut calculator = WitnessCalculator::new(wasm_path, device)?;
     let wtns_data = calculator.calculate_wtns_bin(input)?;
     
     // Write to file

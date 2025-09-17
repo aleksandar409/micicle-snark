@@ -88,6 +88,7 @@ pub fn calculate_witness(
     input: &str,
     wasm: &str,
     witness: &str,
+    device: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let input_json: serde_json::Value = serde_json::from_str(input)?;
     let input_map = input_json.as_object()
@@ -96,6 +97,6 @@ pub fn calculate_witness(
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
 
-    wtns_calculate(&input_map, wasm, witness, None)?;
+    wtns_calculate(&input_map, wasm, witness, Some(device))?;
     Ok(())
 }
