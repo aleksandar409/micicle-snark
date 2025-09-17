@@ -364,9 +364,10 @@ impl WitnessCalculator {
         buff32[3] = 1; // section id
 
         let section1_length = 8 + n8; // length + n8 + prime + witness_size
-        let section1_length_hex = format!("{:016x}", section1_length);
-        buff32[4] = u32::from_str_radix(&section1_length_hex[0..8], 16).unwrap_or(0);
-        buff32[5] = u32::from_str_radix(&section1_length_hex[8..16], 16).unwrap_or(0);
+        let section1_length_hex = format!("{:x}", section1_length);
+        let padded_hex = format!("{:0>16}", section1_length_hex);
+        buff32[4] = u32::from_str_radix(&padded_hex[0..8], 16).unwrap_or(0);
+        buff32[5] = u32::from_str_radix(&padded_hex[8..16], 16).unwrap_or(0);
 
         // Write n8
         buff32[6] = n8 as u32;
@@ -394,9 +395,10 @@ impl WitnessCalculator {
         pos += 1;
 
         let section2_length = n8 * self.witness_size;
-        let section2_length_hex = format!("{:016x}", section2_length);
-        buff32[pos] = u32::from_str_radix(&section2_length_hex[0..8], 16).unwrap_or(0);
-        buff32[pos + 1] = u32::from_str_radix(&section2_length_hex[8..16], 16).unwrap_or(0);
+        let section2_length_hex = format!("{:x}", section2_length);
+        let padded_hex = format!("{:0>16}", section2_length_hex);
+        buff32[pos] = u32::from_str_radix(&padded_hex[0..8], 16).unwrap_or(0);
+        buff32[pos + 1] = u32::from_str_radix(&padded_hex[8..16], 16).unwrap_or(0);
         pos += 2;
 
         // Write witness data
