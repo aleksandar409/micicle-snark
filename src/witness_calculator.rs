@@ -354,52 +354,51 @@ impl WitnessCalculator {
         buffer[2] = b'n';
         buffer[3] = b's';
 
-        // Write version (2) - this goes to buff32[1]
-        buff32[1] = 2;
+        // Write version (2) - little endian at bytes 4-7
+        buffer[4..8].copy_from_slice(&2u32.to_le_bytes());
 
-        // Write number of sections (2) - this goes to buff32[2]
-        buff32[2] = 2;
+        // Write number of sections (2) - little endian at bytes 8-11
+        buffer[8..12].copy_from_slice(&2u32.to_le_bytes());
 
         // Section 1: Header
-        buff32[3] = 1; // section id
+        // Section type (1) - little endian at bytes 12-15
+        buffer[12..16].copy_from_slice(&1u32.to_le_bytes());
 
         let section1_length = 8 + n8; // length + n8 + prime + witness_size
-        let section1_length_hex = format!("{:x}", section1_length);
-        let padded_hex = format!("{:0>16}", section1_length_hex);
-        buff32[4] = u32::from_str_radix(&padded_hex[0..8], 16).unwrap_or(0);
-        buff32[5] = u32::from_str_radix(&padded_hex[8..16], 16).unwrap_or(0);
+        // Section length - little endian at bytes 16-23
+        buffer[16..24].copy_from_slice(&(section1_length as u64).to_le_bytes());
 
-        // Write n8
-        buff32[6] = n8 as u32;
+        // Write n8 - little endian at bytes 24-27
+        buffer[24..28].copy_from_slice(&(n8 as u32).to_le_bytes());
 
         // Get prime number from WASM
         if let Ok(get_raw_prime) = self.wasm_instance.get_typed_func::<(), ()>(&mut self.wasm_store, "getRawPrime") {
             get_raw_prime.call(&mut self.wasm_store, ())?;
         }
 
-        let mut pos = 7;
+        // Write prime number - at bytes 28 to 28+n8
+        let mut pos = 28;
         for j in 0..self.n32 {
             if let Ok(read_shared_rw_memory) = self.wasm_instance.get_typed_func::<i32, i32>(&mut self.wasm_store, "readSharedRWMemory") {
                 let value = read_shared_rw_memory.call(&mut self.wasm_store, j as i32)?;
-                buff32[pos + j] = value as u32;
+                buffer[pos..pos+4].copy_from_slice(&(value as u32).to_le_bytes());
+                pos += 4;
             }
         }
-        pos += self.n32;
 
-        // Write witness size
-        buff32[pos] = self.witness_size as u32;
-        pos += 1;
+        // Write witness size - little endian
+        buffer[pos..pos+4].copy_from_slice(&(self.witness_size as u32).to_le_bytes());
+        pos += 4;
 
         // Section 2: Witness data
-        buff32[pos] = 2; // section id
-        pos += 1;
+        // Section type (2) - little endian
+        buffer[pos..pos+4].copy_from_slice(&2u32.to_le_bytes());
+        pos += 4;
 
         let section2_length = n8 * self.witness_size;
-        let section2_length_hex = format!("{:x}", section2_length);
-        let padded_hex = format!("{:0>16}", section2_length_hex);
-        buff32[pos] = u32::from_str_radix(&padded_hex[0..8], 16).unwrap_or(0);
-        buff32[pos + 1] = u32::from_str_radix(&padded_hex[8..16], 16).unwrap_or(0);
-        pos += 2;
+        // Section length - little endian
+        buffer[pos..pos+8].copy_from_slice(&(section2_length as u64).to_le_bytes());
+        pos += 8;
 
         // Write witness data
         for i in 0..self.witness_size {
@@ -410,10 +409,10 @@ impl WitnessCalculator {
             for j in 0..self.n32 {
                 if let Ok(read_shared_rw_memory) = self.wasm_instance.get_typed_func::<i32, i32>(&mut self.wasm_store, "readSharedRWMemory") {
                     let value = read_shared_rw_memory.call(&mut self.wasm_store, j as i32)?;
-                    buff32[pos + j] = value as u32;
+                    buffer[pos..pos+4].copy_from_slice(&(value as u32).to_le_bytes());
+                    pos += 4;
                 }
             }
-            pos += self.n32;
         }
 
         Ok(buffer)
