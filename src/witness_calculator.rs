@@ -16,92 +16,92 @@ use wasmtime::*;
 use anyhow::Result;
 
 /// Create the runtime imports required by circom WASM files
-fn create_circom_runtime_imports() -> Vec<Extern> {
+fn create_circom_runtime_imports(store: &mut Store<()>) -> Result<Vec<Extern>, Box<dyn std::error::Error>> {
     use wasmtime::*;
     
     let mut imports = Vec::new();
     
     // Add memory (required by circom)
-    let memory_type = MemoryType::new(Limits::new(1, None));
-    let memory = Memory::new(&mut (), memory_type).unwrap();
+    let memory_type = MemoryType::new(1, None);
+    let memory = Memory::new(store, memory_type)?;
     imports.push(Extern::Memory(memory));
     
     // Add required runtime functions as no-op implementations
     // These are the minimum functions that circom expects
     
     // printDebug function
-    let print_debug = Func::wrap(&mut (), |_caller: Caller<'_, ()>, _value: i32| {
+    let print_debug = Func::wrap(store, |_caller: Caller<'_, ()>, _value: i32| {
         // No-op implementation
     });
     imports.push(Extern::Func(print_debug));
     
     // exceptionHandler function  
-    let exception_handler = Func::wrap(&mut (), |_caller: Caller<'_, ()>, _code: i32| {
+    let exception_handler = Func::wrap(store, |_caller: Caller<'_, ()>, _code: i32| {
         // No-op implementation
     });
     imports.push(Extern::Func(exception_handler));
     
     // printErrorMessage function
-    let print_error_message = Func::wrap(&mut (), |_caller: Caller<'_, ()>| {
+    let print_error_message = Func::wrap(store, |_caller: Caller<'_, ()>| {
         // No-op implementation
     });
     imports.push(Extern::Func(print_error_message));
     
     // writeBufferMessage function
-    let write_buffer_message = Func::wrap(&mut (), |_caller: Caller<'_, ()>| {
+    let write_buffer_message = Func::wrap(store, |_caller: Caller<'_, ()>| {
         // No-op implementation
     });
     imports.push(Extern::Func(write_buffer_message));
     
     // showSharedRWMemory function
-    let show_shared_rw_memory = Func::wrap(&mut (), |_caller: Caller<'_, ()>| {
+    let show_shared_rw_memory = Func::wrap(store, |_caller: Caller<'_, ()>| {
         // No-op implementation
     });
     imports.push(Extern::Func(show_shared_rw_memory));
     
     // error function
-    let error_func = Func::wrap(&mut (), |_caller: Caller<'_, ()>, _code: i32, _pstr: i32, _a: i32, _b: i32, _c: i32, _d: i32| {
+    let error_func = Func::wrap(store, |_caller: Caller<'_, ()>, _code: i32, _pstr: i32, _a: i32, _b: i32, _c: i32, _d: i32| {
         // No-op implementation
     });
     imports.push(Extern::Func(error_func));
     
     // log function
-    let log_func = Func::wrap(&mut (), |_caller: Caller<'_, ()>, _a: i32| {
+    let log_func = Func::wrap(store, |_caller: Caller<'_, ()>, _a: i32| {
         // No-op implementation
     });
     imports.push(Extern::Func(log_func));
     
     // logGetSignal function
-    let log_get_signal = Func::wrap(&mut (), |_caller: Caller<'_, ()>, _signal: i32, _pval: i32| {
+    let log_get_signal = Func::wrap(store, |_caller: Caller<'_, ()>, _signal: i32, _pval: i32| {
         // No-op implementation
     });
     imports.push(Extern::Func(log_get_signal));
     
     // logSetSignal function
-    let log_set_signal = Func::wrap(&mut (), |_caller: Caller<'_, ()>, _signal: i32, _pval: i32| {
+    let log_set_signal = Func::wrap(store, |_caller: Caller<'_, ()>, _signal: i32, _pval: i32| {
         // No-op implementation
     });
     imports.push(Extern::Func(log_set_signal));
     
     // logStartComponent function
-    let log_start_component = Func::wrap(&mut (), |_caller: Caller<'_, ()>, _cidx: i32| {
+    let log_start_component = Func::wrap(store, |_caller: Caller<'_, ()>, _cidx: i32| {
         // No-op implementation
     });
     imports.push(Extern::Func(log_start_component));
     
     // logFinishComponent function
-    let log_finish_component = Func::wrap(&mut (), |_caller: Caller<'_, ()>, _cidx: i32| {
+    let log_finish_component = Func::wrap(store, |_caller: Caller<'_, ()>, _cidx: i32| {
         // No-op implementation
     });
     imports.push(Extern::Func(log_finish_component));
     
     // getMessageChar function
-    let get_message_char = Func::wrap(&mut (), |_caller: Caller<'_, ()>| -> i32 {
+    let get_message_char = Func::wrap(store, |_caller: Caller<'_, ()>| -> i32 {
         0 // Return null terminator
     });
     imports.push(Extern::Func(get_message_char));
     
-    imports
+    Ok(imports)
 }
 
 /// Witness calculator that generates witness files in the same format as snarkjs
@@ -127,7 +127,7 @@ impl WitnessCalculator {
         let module = Module::new(&engine, wasm_bytes)?;
         
         // Create instance with circom runtime imports
-        let imports = create_circom_runtime_imports();
+        let imports = create_circom_runtime_imports(&mut store)?;
         let instance = Instance::new(&mut store, &module, &imports)?;
         
         // Get witness size from WASM exports
