@@ -774,8 +774,8 @@ impl WitnessCalculator {
                 let mut prime_bytes = vec![0u8; self.n32 * 4];
                 prime_bytes.copy_from_slice(&buffer[28..28 + self.n32 * 4]);
                 let extracted_prime = F::from_bytes_le(&prime_bytes);
-                println!("🔢 Extracted prime: {}", extracted_prime.to_hex());
-                println!("🔢 Stored prime: {}", self.prime.to_hex());
+                println!("🔢 Extracted prime bytes: {:02x?}", &prime_bytes[..8]); // Show first 8 bytes
+                println!("🔢 Stored prime bytes: {:02x?}", &self.prime.to_bytes_le()[..8]); // Show first 8 bytes
                 println!("🔢 Prime match: {}", F::eq(&extracted_prime, &self.prime));
             }
         }
