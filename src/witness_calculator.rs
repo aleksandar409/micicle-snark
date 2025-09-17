@@ -771,7 +771,6 @@ impl WitnessCalculator {
                         }
                     }
                 }
-                println!("⚡ Witness batch {} ({}): {:.2}ms", batch_idx, batch_start_idx..batch_end_idx, batch_start.elapsed().as_millis());
             }
         }
         
@@ -819,9 +818,6 @@ impl WitnessCalculator {
                 }
             }
             
-            if batch_idx % 100 == 0 || batch_idx == num_batches - 1 {
-                println!("⚡ Witness batch {} ({}): {:.2}ms", batch_idx, batch_start_idx..batch_end_idx, batch_start.elapsed().as_millis());
-            }
         }
         
         Ok(())
