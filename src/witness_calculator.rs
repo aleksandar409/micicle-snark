@@ -602,22 +602,26 @@ impl WitnessCalculator {
         buffer[pos..pos+4].copy_from_slice(&2u32.to_le_bytes());
         pos += 4;
         
-        // Section 1: Prime
+        // Section 1: Header (matches CPU version exactly)
         // Section type (1) - little endian
         buffer[pos..pos+4].copy_from_slice(&1u32.to_le_bytes());
         pos += 4;
         
-        let section1_length = n8;
+        let section1_length = 8 + n8; // length + n8 + prime + witness_size (matches CPU)
         // Section length - little endian
         buffer[pos..pos+8].copy_from_slice(&(section1_length as u64).to_le_bytes());
         pos += 8;
+        
+        // Write n8 - little endian (matches CPU version)
+        buffer[pos..pos+4].copy_from_slice(&(n8 as u32).to_le_bytes());
+        pos += 4;
         
         // Write prime - little endian
         let prime_bytes = self.prime.to_bytes_le();
         buffer[pos..pos+n8].copy_from_slice(&prime_bytes[..n8]);
         pos += n8;
         
-        // Write witness size - little endian
+        // Write witness size - little endian (inside section 1, matches CPU)
         buffer[pos..pos+4].copy_from_slice(&(self.witness_size as u32).to_le_bytes());
         pos += 4;
         
