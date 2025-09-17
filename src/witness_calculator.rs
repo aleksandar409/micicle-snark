@@ -44,28 +44,28 @@ impl WitnessCalculator {
         // Add memory to env namespace
         let memory_type = MemoryType::new(1, None);
         let memory = Memory::new(&mut store, memory_type)?;
-        linker.define("env", "memory", memory)?;
+        linker.define(&mut store, "env", "memory", memory)?;
         
         // Add runtime functions to runtime namespace
         let print_debug = Func::wrap(&mut store, |_caller: Caller<'_, ()>, _value: i32| {
             // No-op implementation
         });
-        linker.define("runtime", "printDebug", print_debug)?;
+        linker.define(&mut store, "runtime", "printDebug", print_debug)?;
         
         let exception_handler = Func::wrap(&mut store, |_caller: Caller<'_, ()>, _code: i32| {
             // No-op implementation
         });
-        linker.define("runtime", "exceptionHandler", exception_handler)?;
+        linker.define(&mut store, "runtime", "exceptionHandler", exception_handler)?;
         
         let log_func = Func::wrap(&mut store, |_caller: Caller<'_, ()>, _a: i32| {
             // No-op implementation
         });
-        linker.define("runtime", "log", log_func)?;
+        linker.define(&mut store, "runtime", "log", log_func)?;
         
         let error_func = Func::wrap(&mut store, |_caller: Caller<'_, ()>, _code: i32, _pstr: i32, _a: i32, _b: i32, _c: i32, _d: i32| {
             // No-op implementation
         });
-        linker.define("runtime", "error", error_func)?;
+        linker.define(&mut store, "runtime", "error", error_func)?;
         
         let instance = linker.instantiate(&mut store, &module)?;
         
