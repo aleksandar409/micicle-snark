@@ -599,13 +599,13 @@ impl WitnessCalculator {
         
         // Process signals in optimized batches with parallel size lookups
         let batch_size = 64; // Increased batch size for better performance
-        for batch in input_vec.chunks(batch_size) {
+        for (batch_idx, batch) in input_vec.chunks(batch_size).enumerate() {
             let batch_start = Instant::now();
             
             // Pre-compute all signal sizes in parallel where possible
             let mut batch_signal_data = Vec::with_capacity(batch.len());
             
-            for ((key, value), &signal_hash) in batch.iter() {
+            for ((key, value), &signal_hash) in batch.iter().zip(signal_hashes.iter().skip(batch_idx * batch_size)) {
                 let h_msb = (signal_hash >> 32) as i32;
                 let h_lsb = (signal_hash & 0xFFFFFFFF) as i32;
                 
