@@ -9,6 +9,7 @@ use icicle_runtime::{
     stream::IcicleStream,
 };
 use num_bigint::BigUint;
+use num_traits::Num;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs::{File};
@@ -153,7 +154,7 @@ impl WitnessCalculator {
         // Initialize GPU resources if device is specified
         let device = device.unwrap_or("CPU").to_string();
         let stream = if device != "CPU" {
-            Some(IcicleStream::create()?)
+            Some(IcicleStream::create().map_err(|e| format!("Failed to create IcicleStream: {:?}", e))?)
         } else {
             None
         };
@@ -605,7 +606,7 @@ impl WitnessCalculator {
         let mut d_witness_data = DeviceVec::device_malloc_async(
             self.witness_size * self.n32,
             stream
-        )?;
+        ).map_err(|e| format!("Failed to allocate GPU memory: {:?}", e))?;
         
         // Process witness data in batches
         let batch_size = 1024; // Process 1024 witnesses at a time
@@ -631,7 +632,8 @@ impl WitnessCalculator {
         
         // Copy to GPU memory
         let host_slice = HostSlice::from_slice(&host_witness_data);
-        d_witness_data.copy_from_host_async(host_slice, stream)?;
+        d_witness_data.copy_from_host_async(host_slice, stream)
+            .map_err(|e| format!("Failed to copy data to GPU: {:?}", e))?;
         
         Ok(d_witness_data)
     }
@@ -647,8 +649,10 @@ impl WitnessCalculator {
         // Copy witness data back to host for formatting
         let mut host_witness_data = vec![0u32; self.witness_size * self.n32];
         let host_slice = HostSlice::from_mut_slice(&mut host_witness_data);
-        witness_data.copy_to_host_async(host_slice, stream)?;
-        stream.synchronize()?;
+        witness_data.copy_to_host_async(host_slice, stream)
+            .map_err(|e| format!("Failed to copy data from GPU: {:?}", e))?;
+        stream.synchronize()
+            .map_err(|e| format!("Failed to synchronize stream: {:?}", e))?;
         
         // Format witness data into buffer
         let mut pos = start_pos;
@@ -661,6 +665,24 @@ impl WitnessCalculator {
         }
         
         Ok(())
+    }
+
+    /// Convert u64 to ScalarField
+    fn u64_to_scalar_field(&self, value: u64) -> ScalarField {
+        // Split u64 into two u32 words for ScalarField construction
+        let low = (value & 0xFFFFFFFF) as u32;
+        let high = ((value >> 32) & 0xFFFFFFFF) as u32;
+        ScalarField::from([low, high, 0, 0, 0, 0, 0, 0])
+    }
+
+    /// Convert BigUint to ScalarField
+    fn big_uint_to_scalar_field(&self, big_uint: &BigUint) -> ScalarField {
+        // Convert BigUint to bytes and then to ScalarField
+        let bytes = big_uint.to_bytes_le();
+        let mut field_bytes = [0u8; 32];
+        let copy_len = bytes.len().min(32);
+        field_bytes[..copy_len].copy_from_slice(&bytes[..copy_len]);
+        ScalarField::from_bytes_le(&field_bytes)
     }
 
 }
