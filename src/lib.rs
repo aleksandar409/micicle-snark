@@ -16,10 +16,10 @@ mod witness_calc;
 
 // Protocol buffer generated code
 pub mod proto {
-    include!(concat!(env!("OUT_DIR"), "/messages.rs"));
+    include!(concat!(env!("OUT_DIR"), "/circom_witnesscalc.proto.rs"));
     
     pub mod vm {
-        include!(concat!(env!("OUT_DIR"), "/vm.rs"));
+        include!(concat!(env!("OUT_DIR"), "/circom_witnesscalc.proto.vm.rs"));
     }
 }
 
