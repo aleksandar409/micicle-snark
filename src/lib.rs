@@ -129,14 +129,14 @@ pub fn groth16_prove_from_witness_data(
 
     if !cache_manager.contains(&cache_key) {
         let computed_cache = cache_manager.compute(zkey)?;
-        cache_manager.insert_cache(cache_key.clone(), computed_cache);
+        cache_manager.insert_cache(&cache_key, computed_cache);
     }
 
     let cache = cache_manager.get_cache(&cache_key);
 
     let (proof_result, public_inputs) = groth16_prove_helper_from_data(
         witness_data,
-        &cache.zkey_cache,
+        cache,
     )?;
 
     let proof_str = serde_json::to_string(&proof_result)?;

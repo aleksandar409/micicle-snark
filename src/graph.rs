@@ -1,12 +1,12 @@
 #![allow(dead_code)]
 
-use std::{collections::HashMap, ops::{BitAnd, Shl, Shr}};
+use std::{collections::HashMap, ops::{Shl, Shr}};
 use std::any::Any;
 use std::collections::hash_map::Entry;
 use std::error::Error;
 use std::fmt::Debug;
 use std::fs::File;
-use std::ops::{BitOr, BitXor, Not};
+// Removed unused imports: BitOr, BitXor, Not
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 use crate::field::{Field, FieldOperations, FieldOps, M};
