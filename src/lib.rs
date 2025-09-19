@@ -4,9 +4,19 @@ mod file_wrapper;
 mod icicle_helper;
 mod proof_helper;
 mod zkey;
+// Witness calculation modules (copied from circom-witnesscalc)
+mod field;
+mod graph;
+mod storage;
+mod ast;
+mod vm;
+mod vm2;
+mod parser;
+mod witness_calc;
 
 use cache::VerificationKey;
 pub use cache::{CacheManager, ZKeyCache};
+pub use witness_calc::{calc_witness, calc_witness_from_files, WitnessResult};
 use file_wrapper::FileWrapper;
 use icicle_bn254::curve::{CurveCfg, G2CurveCfg, ScalarField};
 use icicle_core::curve::{Affine, Projective};

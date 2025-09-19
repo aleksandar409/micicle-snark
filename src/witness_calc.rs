@@ -1,0 +1,263 @@
+// Witness calculation module for icicle-snark
+// Copied and adapted from circom-witnesscalc
+
+use std::collections::HashMap;
+use std::time::Instant;
+use std::fs;
+use anyhow::anyhow;
+use ruint::aliases::U256;
+use ruint::ParseError;
+use wtns_file::FieldElement;
+use ark_bn254::Fr;
+use ark_ff::{BigInteger, PrimeField};
+
+// Import the copied modules
+use crate::graph::{evaluate, Nodes, NodesInterface, NodesStorage, VecNodes};
+use crate::field::{Field, FieldOperations, FieldOps, U254, U64};
+use crate::storage::proto_deserializer::deserialize_witnesscalc_graph_from_bytes;
+
+pub type InputSignalsInfo = HashMap<String, (usize, usize)>;
+
+/// Witness calculation result
+#[derive(Debug, Clone)]
+pub struct WitnessResult {
+    pub witness_data: Vec<u8>,
+    pub public_signals: Vec<String>,
+    pub n_witness: usize,
+}
+
+/// Main witness calculation function (copied from circom-witnesscalc)
+/// This is the exact same function as circom-witnesscalc/src/lib.rs:155
+pub fn calc_witness(
+    inputs: &str,
+    graph_data: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+
+    let start = Instant::now();
+    println!("Inputs loaded in {:?}", start.elapsed());
+
+    let start = Instant::now();
+    let (nodes, signals, input_mapping): (Box<dyn NodesInterface>, Vec<usize>, InputSignalsInfo) =
+        deserialize_witnesscalc_graph_from_bytes(graph_data).unwrap();
+    println!("Graph loaded in {:?}", start.elapsed());
+
+    let start = Instant::now();
+    println!("Inputs populated in {:?}", start.elapsed());
+
+    if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {
+        let result = calc_witness_typed(nodes, inputs, &input_mapping, &signals)?;
+        let vec_witness: Vec<FieldElement<32>> = result
+            .iter()
+            .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
+            .collect();
+        Ok(wtns_from_witness2(vec_witness, nodes.prime()))
+    } else if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U64, VecNodes>>() {
+        let result = calc_witness_typed(nodes, inputs, &input_mapping, &signals)?;
+        let vec_witness: Vec<FieldElement<8>> = result
+            .iter()
+            .map(|a| TryInto::<[u8; 8]>::try_into(a.as_le_slice()).unwrap().into())
+            .collect();
+        Ok(wtns_from_witness2(vec_witness, nodes.prime()))
+    } else {
+        Err(anyhow!("Invalid nodes type").into())
+    }
+}
+
+/// Typed witness calculation (copied from circom-witnesscalc)
+/// This is the exact same function as circom-witnesscalc/src/lib.rs:192
+fn calc_witness_typed<T: FieldOps, NS: NodesStorage>(
+    nodes: &Nodes<T, NS>, inputs: &str, input_mapping: &InputSignalsInfo,
+    signals: &[usize]) -> Result<Vec<T>, Box<dyn std::error::Error>> {
+
+    let inputs = deserialize_inputs2(
+        inputs.as_bytes(), &nodes.ff)?;
+    let inputs = create_inputs(&inputs, input_mapping)?;
+    let result = evaluate(
+        &nodes.ff, &nodes.nodes, &inputs, signals,
+        &nodes.constants);
+    Ok(result)
+}
+
+/// Create inputs from input list (copied from circom-witnesscalc)
+/// This is the exact same function as circom-witnesscalc/src/lib.rs:205
+fn create_inputs<T: FieldOps>(
+    input_list: &HashMap<String, Vec<T>>,
+    inputs_info: &InputSignalsInfo) -> Result<Vec<T>, Box<dyn std::error::Error>> {
+
+    let mut max_idx: usize = 0;
+    for (offset, len) in inputs_info.values() {
+        let idx = offset + len;
+        if idx > max_idx {
+            max_idx = idx;
+        }
+    }
+    let mut inputs = vec![T::zero(); max_idx + 1];
+    inputs[0] = T::one();
+    for (key, value) in input_list {
+        let (offset, len) = inputs_info[key];
+        if len != value.len() {
+            return Err(anyhow!("Invalid input length for {}", key).into());
+        }
+
+        for (i, v) in value.iter().enumerate() {
+            inputs[offset + i] = *v;
+        }
+    };
+    Ok(inputs)
+}
+
+/// Flatten array helper function (copied from circom-witnesscalc)
+fn calc_len(vs: &Vec<serde_json::Value>) -> usize {
+    let mut len = vs.len();
+
+    for v in vs {
+        if let serde_json::Value::Array(arr) = v {
+            len += calc_len(arr)-1;
+        }
+    }
+
+    len
+}
+
+/// Flatten array helper function (copied from circom-witnesscalc)
+fn flatten_array2<T: FieldOps>(
+    key: &str,
+    vs: &Vec<serde_json::Value>,
+    ff: &Field<T>) -> Result<Vec<T>, Box<dyn std::error::Error>> {
+
+    let mut vals: Vec<T> = Vec::with_capacity(calc_len(vs));
+
+    for v in vs {
+        match v {
+            serde_json::Value::String(s) => {
+                let i = ff.parse_str(s)?;
+                vals.push(i);
+            }
+            serde_json::Value::Number(n) => {
+                if !n.is_u64() {
+                    return Err(anyhow!("signal value is not a positive integer").into());
+                }
+                let n = n.as_u64().unwrap().to_string();
+                let i = ff.parse_str(&n)?;
+                vals.push(i);
+            }
+            serde_json::Value::Array(arr) => {
+                vals.extend_from_slice(flatten_array2(key, arr, ff)?.as_slice());
+            }
+            _ => {
+                return Err(anyhow!("inputs must be a string: {}", key).into());
+            }
+        };
+
+    }
+    Ok(vals)
+}
+
+/// Deserialize inputs from JSON (copied from circom-witnesscalc)
+pub fn deserialize_inputs2<T: FieldOps>(
+    inputs_data: &[u8],
+    ff: &Field<T>) -> Result<HashMap<String, Vec<T>>, Box<dyn std::error::Error>> {
+
+    let v: serde_json::Value = serde_json::from_slice(inputs_data)?;
+
+    let map = if let serde_json::Value::Object(map) = v {
+        map
+    } else {
+        return Err(anyhow!("inputs must be an object").into());
+    };
+
+    let mut inputs: HashMap<String, Vec<T>> = HashMap::new();
+    for (k, v) in map {
+        match v {
+            serde_json::Value::String(s) => {
+                let i = ff.parse_str(s.as_str())?;
+                inputs.insert(k.clone(), vec![i]);
+            }
+            serde_json::Value::Number(n) => {
+                if !n.is_u64() {
+                    return Err(anyhow!("signal value is not a positive integer").into());
+                }
+                let s = format!("{}", n.as_u64().unwrap());
+                let i = ff.parse_str(&s)?;
+                inputs.insert(k.clone(), vec![i]);
+            }
+            serde_json::Value::Array(ss) => {
+                let vals: Vec<T> = flatten_array2(k.as_str(), &ss, ff)?;
+                inputs.insert(k.clone(), vals);
+            }
+            _ => {
+                return Err(anyhow!(
+                    "value for key {} must be an a number as a string, as a number of an array of strings of numbers",
+                    k.clone()).into());
+            }
+        }
+    }
+    Ok(inputs)
+}
+
+/// Generate witness file from witness data (copied from circom-witnesscalc)
+pub fn wtns_from_witness2<const FS: usize, T: FieldOps>(
+    witness: Vec<FieldElement<FS>>, prime: T) -> Vec<u8> {
+
+    let mut buf = Vec::new();
+    let m: [u8; FS] = prime.to_le_bytes().as_slice().try_into().unwrap();
+    let mut wtns_f = wtns_file::WtnsFile::from_vec(witness, m.into());
+    wtns_f.version = 2;
+    // We write into the buffer, so we should not have any errors here.
+    // Panic in case of out of memory is fine.
+    wtns_f.write(&mut buf).unwrap();
+    buf
+}
+
+/// Calculate witness from circuit file and inputs (convenience function)
+pub fn calc_witness_from_files(
+    circuit_file: &str,
+    inputs_file: &str,
+) -> Result<WitnessResult, Box<dyn std::error::Error>> {
+    let graph_data = fs::read(circuit_file)?;
+    let inputs_json = fs::read_to_string(inputs_file)?;
+    
+    let witness_data = calc_witness(&inputs_json, &graph_data)?;
+    
+    // TODO: Extract public signals from witness data
+    let public_signals = vec!["placeholder".to_string()];
+    
+    Ok(WitnessResult {
+        witness_data,
+        public_signals,
+        n_witness: 0, // TODO: Calculate actual witness count
+    })
+}
+
+/// Save witness result to file
+pub fn save_witness_to_file(
+    witness_result: &WitnessResult,
+    output_file: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    fs::write(output_file, &witness_result.witness_data)?;
+    Ok(())
+}
+
+/// Save public signals to JSON file
+pub fn save_public_signals_to_file(
+    witness_result: &WitnessResult,
+    output_file: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let json_data = serde_json::to_string_pretty(&witness_result.public_signals)?;
+    fs::write(output_file, json_data)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    
+    #[test]
+    fn test_calc_witness_placeholder() {
+        // This test will fail until we copy the full implementation
+        let graph_data = b"test_graph_data";
+        let inputs_json = r#"{"a": "123"}"#;
+        
+        let result = calc_witness(inputs_json, graph_data);
+        assert!(result.is_err()); // Expected to fail until implementation is complete
+    }
+}
