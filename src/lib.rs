@@ -3,13 +3,11 @@ mod conversions;
 mod file_wrapper;
 mod icicle_helper;
 mod proof_helper;
-mod witness_calculator;
 mod zkey;
 
 use cache::VerificationKey;
 pub use cache::{CacheManager, ZKeyCache};
 use file_wrapper::FileWrapper;
-pub use witness_calculator::{wtns_calculate, read_wtns, write_wtns, WitnessCalculator};
 use icicle_bn254::curve::{CurveCfg, G2CurveCfg, ScalarField};
 use icicle_core::curve::{Affine, Projective};
 use proof_helper::{groth16_prove_helper, groth16_verify_helper, Proof};
@@ -80,23 +78,5 @@ pub fn groth16_verify(
 
     assert!(pairing_result, "Verification failed");
 
-    Ok(())
-}
-
-/// Calculate witness from input JSON and WASM file, compatible with snarkjs format
-pub fn calculate_witness(
-    input: &str,
-    wasm: &str,
-    witness: &str,
-    device: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let input_json: serde_json::Value = serde_json::from_str(input)?;
-    let input_map = input_json.as_object()
-        .ok_or("Input must be a JSON object")?
-        .iter()
-        .map(|(k, v)| (k.clone(), v.clone()))
-        .collect();
-
-    wtns_calculate(&input_map, wasm, witness, Some(device))?;
     Ok(())
 }
