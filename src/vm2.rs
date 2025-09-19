@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use std::collections::HashMap;
 use std::error::Error;
 use crate::field::{Field, FieldOperations, FieldOps};
@@ -587,32 +589,32 @@ where
         OpCode::JumpIfFalseFf => {
             let v = i32::from_le_bytes((&code[ip..ip+size_of::<i32>()]).try_into().unwrap());
             ip += size_of::<i32>();
-            let newIP = if v < 0 {
+            let new_ip = if v < 0 {
                 ip - (v.unsigned_abs() as usize)
             } else {
                 ip + (v as usize)
             };
-            output.push_str(&format!("JumpIfFalseFf: {:+} -> {:08x}", v, newIP));
+            output.push_str(&format!("JumpIfFalseFf: {:+} -> {:08x}", v, new_ip));
         }
         OpCode::JumpIfFalseI64 => {
             let v = i32::from_le_bytes((&code[ip..ip+size_of::<i32>()]).try_into().unwrap());
             ip += size_of::<i32>();
-            let newIP = if v < 0 {
+            let new_ip = if v < 0 {
                 ip - (v.unsigned_abs() as usize)
             } else {
                 ip + (v as usize)
             };
-            output.push_str(&format!("JumpIfFalseI64: {:+} -> {:08x}", v, newIP));
+            output.push_str(&format!("JumpIfFalseI64: {:+} -> {:08x}", v, new_ip));
         }
         OpCode::Jump => {
             let v = i32::from_le_bytes((&code[ip..ip+size_of::<i32>()]).try_into().unwrap());
             ip += size_of::<i32>();
-            let newIP = if v < 0 {
+            let new_ip = if v < 0 {
                 ip - (v.unsigned_abs() as usize)
             } else {
                 ip + (v as usize)
             };
-            output.push_str(&format!("Jump: {:+} -> {:08x}", v, newIP));
+            output.push_str(&format!("Jump: {:+} -> {:08x}", v, new_ip));
         }
         OpCode::LoadCmpSignal => {
             output.push_str("LoadCmpSignal");

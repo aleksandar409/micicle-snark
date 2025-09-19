@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use std::collections::{BTreeMap, HashMap};
 #[cfg(test)]
 use std::fmt::{Debug, Formatter};

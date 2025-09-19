@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use std::{collections::HashMap, ops::{BitAnd, Shl, Shr}};
 use std::any::Any;
 use std::collections::hash_map::Entry;
@@ -393,10 +395,10 @@ pub struct MMapNodes {
 }
 
 impl MMapNodes {
-    const init_size: usize = 1_000_000;
+    const INIT_SIZE: usize = 1_000_000;
 
     pub fn new(named: bool, temp_dir: &Path) -> Self {
-        Self::with_capacity(Self::init_size, named, temp_dir)
+        Self::with_capacity(Self::INIT_SIZE, named, temp_dir)
     }
 
     fn with_capacity(cap: usize, named: bool, temp_dir: &Path) -> Self {
@@ -1305,12 +1307,12 @@ pub fn find_constants<T: FieldOps + 'static, NS: NodesStorage + 'static>(
 }
 
 // M / 2
-const halfM: U256 = uint!(10944121435919637611123202872628637544274182200208017171849102093287904247808_U256);
+const HALF_M: U256 = uint!(10944121435919637611123202872628637544274182200208017171849102093287904247808_U256);
 
 
 fn u_gte(a: &U256, b: &U256) -> U256 {
-    let a_neg = &halfM < a;
-    let b_neg = &halfM < b;
+    let a_neg = &HALF_M < a;
+    let b_neg = &HALF_M < b;
 
     match (a_neg, b_neg) {
         (false, false) => U256::from(a >= b),
@@ -1321,8 +1323,8 @@ fn u_gte(a: &U256, b: &U256) -> U256 {
 }
 
 fn u_lte(a: &U256, b: &U256) -> U256 {
-    let a_neg = &halfM < a;
-    let b_neg = &halfM < b;
+    let a_neg = &HALF_M < a;
+    let b_neg = &HALF_M < b;
 
     match (a_neg, b_neg) {
         (false, false) => U256::from(a <= b),
@@ -1333,8 +1335,8 @@ fn u_lte(a: &U256, b: &U256) -> U256 {
 }
 
 fn u_gt(a: &U256, b: &U256) -> U256 {
-    let a_neg = &halfM < a;
-    let b_neg = &halfM < b;
+    let a_neg = &HALF_M < a;
+    let b_neg = &HALF_M < b;
 
     match (a_neg, b_neg) {
         (false, false) => U256::from(a > b),
@@ -1345,8 +1347,8 @@ fn u_gt(a: &U256, b: &U256) -> U256 {
 }
 
 fn u_lt(a: &U256, b: &U256) -> U256 {
-    let a_neg = &halfM < a;
-    let b_neg = &halfM < b;
+    let a_neg = &HALF_M < a;
+    let b_neg = &HALF_M < b;
 
     match (a_neg, b_neg) {
         (false, false) => U256::from(a < b),
@@ -1567,7 +1569,7 @@ mod tests {
         ).unwrap();
         assert_eq!(want, a);
 
-        assert_eq!(h, halfM);
+        assert_eq!(h, HALF_M);
     }
 
     #[test]

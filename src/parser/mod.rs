@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use num_bigint::BigUint;
 use winnow::ascii::{digit1, space0, space1, line_ending, alpha1};
 use winnow::error::{ContextError, ErrMode, ParseError, ParserError, StrContext, StrContextValue};

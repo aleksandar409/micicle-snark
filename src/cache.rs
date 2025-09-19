@@ -1,7 +1,7 @@
 use icicle_bn254::curve::ScalarField;
 use icicle_core::ntt::{get_root_of_unity, initialize_domain, release_domain, NTTInitDomainConfig};
 use icicle_core::traits::{FieldImpl, MontgomeryConvertible};
-use icicle_runtime::memory::{DeviceVec, HostOrDeviceSlice, HostSlice};
+use icicle_runtime::memory::{DeviceVec, HostSlice};
 use icicle_runtime::stream::IcicleStream;
 use rayon::iter::{IndexedParallelIterator, IntoParallelRefMutIterator, ParallelIterator};
 use std::collections::HashMap;
@@ -92,8 +92,8 @@ impl<'de> Deserialize<'de> for VerificationKey {
             vk_beta_2: Vec<Vec<String>>,
             vk_gamma_2: Vec<Vec<String>>,
             vk_delta_2: Vec<Vec<String>>,
-            IC: Vec<Vec<String>>,
-            nPublic: usize,
+            ic: Vec<Vec<String>>,
+            n_public: usize,
         }
         let helper = Helper::deserialize(deserializer)?;
         Ok(VerificationKey {
@@ -101,8 +101,8 @@ impl<'de> Deserialize<'de> for VerificationKey {
             vk_beta_2: crate::conversions::deserialize_g2_affine(&helper.vk_beta_2),
             vk_gamma_2: crate::conversions::deserialize_g2_affine(&helper.vk_gamma_2),
             vk_delta_2: crate::conversions::deserialize_g2_affine(&helper.vk_delta_2),
-            ic: helper.IC.iter().map(|v| crate::conversions::deserialize_g1_affine(v)).collect(),
-            n_public: helper.nPublic,
+            ic: helper.ic.iter().map(|v| crate::conversions::deserialize_g1_affine(v)).collect(),
+            n_public: helper.n_public,
         })
     }
 }

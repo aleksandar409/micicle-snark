@@ -1,6 +1,8 @@
 // AST definitions for Circom assembly language
 // Refined with full instruction set from circom-virtual-machine.md
 
+#![allow(dead_code)]
+
 use num_bigint::BigUint;
 
 // /// Top-level AST node

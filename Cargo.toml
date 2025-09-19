@@ -35,6 +35,7 @@ rand = "0.8.5"
 [features]
 no-randomness=[]
 coset-gen=[]
+print_opcode=[]
 
 [build-dependencies]
 bindgen = "0.72.0"

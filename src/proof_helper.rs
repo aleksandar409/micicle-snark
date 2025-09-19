@@ -1,7 +1,7 @@
 use crate::{
     cache::{VerificationKey, ZKeyCache}, conversions::{deserialize_g1_affine, deserialize_g2_affine, from_u8, serialize_g1_affine, serialize_g2_affine}, file_wrapper::FileWrapper, icicle_helper::{msm_helper, ntt_helper}, ProjectiveG1, ProjectiveG2, F
 };
-use icicle_bn254::curve::{G1Projective, ScalarField};
+use icicle_bn254::curve::ScalarField;
 use icicle_core::{
     field::Field, pairing::pairing, traits::{FieldImpl, MontgomeryConvertible}, vec_ops::{mul_scalars, sub_scalars, VecOpsConfig}
 };

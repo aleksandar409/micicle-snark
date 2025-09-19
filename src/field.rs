@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use std::cmp::Ordering;
 use std::fmt::{Display, Formatter};
 use std::hash::{Hash, Hasher};
@@ -262,7 +264,7 @@ impl FieldOps for U64 {
 
 pub type U254 = ruint::Uint<254, 4>;
 
-pub const bn254_prime: U254 = uint!(21888242871839275222246405745257275088548364400416034343698204186575808495617_U254);
+pub const BN254_PRIME: U254 = uint!(21888242871839275222246405745257275088548364400416034343698204186575808495617_U254);
 
 impl FieldOps for U254 {
 
@@ -377,21 +379,21 @@ pub trait FieldOperations {
 #[derive(Clone)]
 pub struct Field<T> where T: FieldOps {
     pub prime: T,
-    halfPrime: T,
+    half_prime: T,
     mask: T,
 }
 
 impl<T: FieldOps> Field<T> {
     pub fn new(prime: T) -> Self {
-        let primeBits = prime.bit_len();
-        let mask = if primeBits == T::BITS {
+        let prime_bits = prime.bit_len();
+        let mask = if prime_bits == T::BITS {
             T::MAX
         } else {
-            (T::one() << primeBits) - T::one()
+            (T::one() << prime_bits) - T::one()
         };
         Field {
             prime,
-            halfPrime: prime >> 1,
+            half_prime: prime >> 1,
             mask,
         }
     }

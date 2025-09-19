@@ -2,14 +2,9 @@
 // Copied and adapted from circom-witnesscalc
 
 use std::collections::HashMap;
-use std::time::Instant;
 use std::fs;
 use anyhow::anyhow;
-use ruint::aliases::U256;
-use ruint::ParseError;
 use wtns_file::FieldElement;
-use ark_bn254::Fr;
-use ark_ff::{BigInteger, PrimeField};
 
 // Import the copied modules
 use crate::graph::{evaluate, Nodes, NodesInterface, NodesStorage, VecNodes};
