@@ -399,7 +399,7 @@ impl<T: FieldOps> Field<T> {
     }
 
     fn to_isize(&self, value: T) -> Option<isize> {
-        if value > self.halfPrime {
+        if value > self.half_prime {
             match TryInto::<isize>::try_into(self.neg(value)) {
                 Ok(v) => Some(-v),
                 Err(_) => None,
@@ -550,8 +550,8 @@ impl<T: FieldOps> FieldOperations for &Field<T> {
 
     #[inline]
     fn lt(&self, lhs: Self::Type, rhs: Self::Type) -> Self::Type {
-        let lhs_neg = self.halfPrime < lhs;
-        let rhs_neg = self.halfPrime < rhs;
+        let lhs_neg = self.half_prime < lhs;
+        let rhs_neg = self.half_prime < rhs;
 
         if lhs_neg == rhs_neg {
             T::from_bool(lhs < rhs)
@@ -564,8 +564,8 @@ impl<T: FieldOps> FieldOperations for &Field<T> {
 
     #[inline]
     fn gt(&self, lhs: Self::Type, rhs: Self::Type) -> Self::Type {
-        let lhs_neg = self.halfPrime < lhs;
-        let rhs_neg = self.halfPrime < rhs;
+        let lhs_neg = self.half_prime < lhs;
+        let rhs_neg = self.half_prime < rhs;
 
         if lhs_neg == rhs_neg {
             T::from_bool(lhs > rhs)
@@ -578,8 +578,8 @@ impl<T: FieldOps> FieldOperations for &Field<T> {
 
     #[inline]
     fn lte(&self, lhs: Self::Type, rhs: Self::Type) -> Self::Type {
-        let lhs_neg = self.halfPrime < lhs;
-        let rhs_neg = self.halfPrime < rhs;
+        let lhs_neg = self.half_prime < lhs;
+        let rhs_neg = self.half_prime < rhs;
 
         if lhs_neg == rhs_neg {
             T::from_bool(lhs <= rhs)
@@ -592,8 +592,8 @@ impl<T: FieldOps> FieldOperations for &Field<T> {
 
     #[inline]
     fn gte(&self, lhs: Self::Type, rhs: Self::Type) -> Self::Type {
-        let lhs_neg = self.halfPrime < lhs;
-        let rhs_neg = self.halfPrime < rhs;
+        let lhs_neg = self.half_prime < lhs;
+        let rhs_neg = self.half_prime < rhs;
 
         if lhs_neg == rhs_neg {
             T::from_bool(lhs >= rhs)
