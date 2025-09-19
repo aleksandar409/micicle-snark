@@ -1,4 +1,4 @@
-use icicle_snark::{groth16_prove, groth16_verify, CacheManager};
+use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files};
 use std::io::{self, BufRead, Write};
 
 enum ProofSystem {
@@ -19,20 +19,34 @@ enum Command {
         proof: String,
         public: String,
         vk: String,
+    },
+    CalcWitness {
+        circuit: String,
+        inputs: String,
+        output: String,
     }
 }
 
 impl Command {
     fn print_help() {
         println!(
-            "Usage: prove [OPTIONS]\n\n\
-            Options:\n\
+            "Available commands:\n\n\
+            prove [OPTIONS]     Generate a proof\n\
             --system <system>   Set the proof system (default: Groth16)\n\
             --witness <path>    Path to the witness file\n\
             --zkey <path>       Path to the zkey file\n\
             --proof <path>      Path to the proof output file\n\
             --public <path>     Path to the public output file\n\
-            --device <device>   Set the computation device (default: CUDA)\n\
+            --device <device>   Set the computation device (default: CUDA)\n\n\
+            verify [OPTIONS]    Verify a proof\n\
+            --system <system>   Set the proof system (default: Groth16)\n\
+            --proof <path>      Path to the proof file\n\
+            --public <path>     Path to the public file\n\
+            --vk <path>         Path to the verification key file\n\n\
+            calc-witness [OPTIONS]  Calculate witness from circuit and inputs\n\
+            --circuit <path>    Path to the circuit file (.bin)\n\
+            --inputs <path>     Path to the inputs file (.json)\n\
+            --output <path>     Path to the witness output file (.wtns)\n\n\
             --help              Show this message and exit"
         );
     }
@@ -113,6 +127,26 @@ impl Command {
                     vk,
                 })
             }
+            "calc-witness" => {
+                let mut circuit = "circuit.bin".to_string();
+                let mut inputs = "inputs.json".to_string();
+                let mut output = "witness.wtns".to_string();
+
+                while let Some(arg) = parts.next() {
+                    match arg {
+                        "--circuit" => circuit = parts.next()?.to_string(),
+                        "--inputs" => inputs = parts.next()?.to_string(),
+                        "--output" => output = parts.next()?.to_string(),
+                        _ => Command::print_help(),
+                    }
+                }
+
+                Some(Command::CalcWitness {
+                    circuit,
+                    inputs,
+                    output,
+                })
+            }
             _ => None,
         }
     }
@@ -174,6 +208,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         &vk,
                     )
                     .unwrap(),
+                }
+                println!("COMMAND_COMPLETED");
+            }
+            Some(Command::CalcWitness { circuit, inputs, output }) => {
+                println!("Calculating witness...");
+                println!("Circuit: {}", circuit);
+                println!("Inputs: {}", inputs);
+                println!("Output: {}", output);
+                
+                match calc_witness_from_files(&circuit, &inputs) {
+                    Ok(result) => {
+                        // Save witness data to file
+                        std::fs::write(&output, &result.witness_data)
+                            .expect("Failed to write witness file");
+                        
+                        println!("Witness calculation completed successfully!");
+                        println!("Witness data size: {} bytes", result.witness_data.len());
+                        println!("Witness saved to: {}", output);
+                    }
+                    Err(e) => {
+                        eprintln!("Witness calculation failed: {}", e);
+                    }
                 }
                 println!("COMMAND_COMPLETED");
             }
