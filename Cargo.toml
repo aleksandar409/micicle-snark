@@ -15,17 +15,25 @@ rayon = "1.10.0"
 memmap = "0.7.0"
 clap = { version="4.5.23", features=["derive"] }
 # Dependencies for witness calculation (copied from circom-witnesscalc)
-wtns_file = "0.1.0"
-ark-bn254 = "0.4.0"
-ark-ff = "0.4.0"
-ruint = "0.9.0"
-anyhow = "1.0.0"
-prost = "0.12.0"
-prost-build = "0.12.0"
-indicatif = "0.17.0"
-num-traits = "0.2.0"
-winnow = "0.5.0"
+wtns-file = "0.1.5"
+ark-bn254 = { version = "0.5.0", features = ["std"] }
+ark-ff = { version = "0.5.0", features = ["std", "asm"] }
+ark-serialize = { version = "0.5.0", features = ["derive"] }
+ruint = { version = "1.13.1", features = ["rand", "serde", "num-traits"] }
+anyhow = "1.0.97"
+prost = "0.13.1"
+prost-build = "0.13.3"
+indicatif = "0.17.11"
+num-traits = "0.2.19"
+winnow = "0.7.7"
+thiserror = "2.0.12"
+memmap2 = "0.9.5"
+tempfile = "3.19.1"
 
 [features]
 no-randomness=[]
 coset-gen=[]
+
+[build-dependencies]
+bindgen = "0.72.0"
+prost-build = "0.13.3"
