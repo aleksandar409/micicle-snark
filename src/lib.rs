@@ -29,7 +29,7 @@ pub use witness_calc::{calc_witness, calc_witness_from_files, WitnessResult};
 use file_wrapper::FileWrapper;
 use icicle_bn254::curve::{CurveCfg, G2CurveCfg, ScalarField};
 use icicle_core::curve::{Affine, Projective};
-use proof_helper::{groth16_prove_helper, groth16_verify_helper, Proof};
+use proof_helper::{groth16_prove_helper, groth16_verify_helper, groth16_prove_helper_from_data, Proof};
 use std::time::Instant;
 use serde_json;
 use indicatif::{ProgressBar, ProgressStyle};
@@ -129,15 +129,14 @@ pub fn groth16_prove_from_witness_data(
 
     if !cache_manager.contains(&cache_key) {
         let computed_cache = cache_manager.compute(zkey)?;
-        cache_manager.insert(cache_key.clone(), computed_cache);
+        cache_manager.insert_cache(cache_key.clone(), computed_cache);
     }
 
-    let cache = cache_manager.get(&cache_key).unwrap();
+    let cache = cache_manager.get_cache(&cache_key);
 
-    let (proof_result, public_inputs) = groth16_prove_helper(
+    let (proof_result, public_inputs) = groth16_prove_helper_from_data(
         witness_data,
         &cache.zkey_cache,
-        &cache.vk_cache,
     )?;
 
     let proof_str = serde_json::to_string(&proof_result)?;

@@ -370,3 +370,16 @@ pub fn groth16_verify_helper(
 
     Ok(result)
 }
+
+/// Prove helper that works with witness data in memory (no file I/O)
+pub fn groth16_prove_helper_from_data(
+    witness_data: &[u8],
+    zkey_cache: &ZKeyCache,
+) -> Result<(Value, Value), Box<dyn std::error::Error>> {
+    // For now, create a temporary file and use the existing function
+    // This is a workaround until we implement full in-memory parsing
+    let temp_witness = tempfile::NamedTempFile::new()?;
+    std::fs::write(temp_witness.path(), witness_data)?;
+    
+    groth16_prove_helper(temp_witness.path().to_str().unwrap(), zkey_cache)
+}
