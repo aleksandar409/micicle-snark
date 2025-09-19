@@ -1,4 +1,4 @@
-use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files};
+use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data};
 use std::io::{self, BufRead, Write};
 
 enum ProofSystem {
@@ -24,6 +24,15 @@ enum Command {
         circuit: String,
         inputs: String,
         output: String,
+    },
+    ProveFromCircuit {
+        system: ProofSystem,
+        circuit: String,
+        inputs: String,
+        zkey: String,
+        proof: String,
+        public: String,
+        device: String,
     }
 }
 
@@ -47,6 +56,14 @@ impl Command {
             --circuit <path>    Path to the circuit file (.bin)\n\
             --inputs <path>     Path to the inputs file (.json)\n\
             --output <path>     Path to the witness output file (.wtns)\n\n\
+            prove-from-circuit [OPTIONS]  Calculate witness and prove in one step\n\
+            --system <system>   Set the proof system (default: Groth16)\n\
+            --circuit <path>    Path to the circuit file (.bin)\n\
+            --inputs <path>     Path to the inputs file (.json)\n\
+            --zkey <path>       Path to the zkey file\n\
+            --proof <path>      Path to the proof output file\n\
+            --public <path>     Path to the public output file\n\
+            --device <device>   Set the computation device (default: CUDA)\n\n\
             --help              Show this message and exit"
         );
     }
@@ -147,6 +164,48 @@ impl Command {
                     output,
                 })
             }
+            "prove-from-circuit" => {
+                let mut circuit = "circuit.bin".to_string();
+                let mut inputs = "inputs.json".to_string();
+                let mut zkey = "circuit_final.zkey".to_string();
+                let mut proof = "proof.json".to_string();
+                let mut public = "public.json".to_string();
+                let mut device = "CUDA".to_string();
+                let mut proof_system = ProofSystem::Groth16;
+
+                while let Some(arg) = parts.next() {
+                    match arg {
+                        "--system" => {
+                            if let Some(val) = parts.next() {
+                                proof_system = match val.to_lowercase().as_str() {
+                                    "groth16" => ProofSystem::Groth16,
+                                    _ => {
+                                        eprintln!("Unknown proof system: {}", val);
+                                        return None;
+                                    }
+                                };
+                            }
+                        }
+                        "--circuit" => circuit = parts.next()?.to_string(),
+                        "--inputs" => inputs = parts.next()?.to_string(),
+                        "--zkey" => zkey = parts.next()?.to_string(),
+                        "--proof" => proof = parts.next()?.to_string(),
+                        "--public" => public = parts.next()?.to_string(),
+                        "--device" => device = parts.next()?.to_string(),
+                        _ => Command::print_help(),
+                    }
+                }
+
+                Some(Command::ProveFromCircuit {
+                    system: proof_system,
+                    circuit,
+                    inputs,
+                    zkey,
+                    proof,
+                    public,
+                    device,
+                })
+            }
             _ => None,
         }
     }
@@ -229,6 +288,59 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     Err(e) => {
                         eprintln!("Witness calculation failed: {}", e);
+                    }
+                }
+                println!("COMMAND_COMPLETED");
+            }
+            Some(Command::ProveFromCircuit { 
+                system, 
+                circuit, 
+                inputs, 
+                zkey, 
+                proof, 
+                public, 
+                device 
+            }) => {
+                println!("Calculating witness and generating proof...");
+                println!("Circuit: {}", circuit);
+                println!("Inputs: {}", inputs);
+                println!("ZKey: {}", zkey);
+                println!("Proof: {}", proof);
+                println!("Public: {}", public);
+                println!("Device: {}", device);
+                
+                // Step 1: Calculate witness in memory
+                let witness_result = match calc_witness_from_files(&circuit, &inputs) {
+                    Ok(result) => result,
+                    Err(e) => {
+                        eprintln!("Witness calculation failed: {}", e);
+                        println!("COMMAND_COMPLETED");
+                        continue;
+                    }
+                };
+                
+                println!("Witness calculation completed! Size: {} bytes", witness_result.witness_data.len());
+                
+                // Step 2: Prove directly from witness data in memory
+                match system {
+                    ProofSystem::Groth16 => {
+                        match groth16_prove_from_witness_data(
+                            &witness_result.witness_data,
+                            &zkey,
+                            &proof,
+                            &public,
+                            &device,
+                            &mut cache_manager,
+                        ) {
+                            Ok(_) => {
+                                println!("Proof generation completed successfully!");
+                                println!("Proof saved to: {}", proof);
+                                println!("Public inputs saved to: {}", public);
+                            }
+                            Err(e) => {
+                                eprintln!("Proof generation failed: {}", e);
+                            }
+                        }
                     }
                 }
                 println!("COMMAND_COMPLETED");

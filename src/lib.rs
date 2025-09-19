@@ -112,3 +112,40 @@ pub fn groth16_verify(
 
     Ok(())
 }
+
+/// Prove directly from witness data in memory (no file I/O)
+pub fn groth16_prove_from_witness_data(
+    witness_data: &[u8],
+    zkey: &str,
+    proof: &str,
+    public: &str,
+    device: &str,
+    cache_manager: &mut CacheManager,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let start = Instant::now();
+    try_load_and_set_backend_device(device);
+
+    let cache_key = format!("{}_{}", zkey, device);
+
+    if !cache_manager.contains(&cache_key) {
+        let computed_cache = cache_manager.compute(zkey)?;
+        cache_manager.insert(cache_key.clone(), computed_cache);
+    }
+
+    let cache = cache_manager.get(&cache_key).unwrap();
+
+    let (proof_result, public_inputs) = groth16_prove_helper(
+        witness_data,
+        &cache.zkey_cache,
+        &cache.vk_cache,
+    )?;
+
+    let proof_str = serde_json::to_string(&proof_result)?;
+    let public_str = serde_json::to_string(&public_inputs)?;
+
+    std::fs::write(proof, proof_str)?;
+    std::fs::write(public, public_str)?;
+
+    println!("Proof generation completed in {:?}", start.elapsed());
+    Ok(())
+}
