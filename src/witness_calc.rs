@@ -32,15 +32,18 @@ pub fn calc_witness(
     inputs: &str,
     graph_data: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
 
-    let start = Instant::now();
+    let start = std::time::Instant::now();
+    // let inputs = deserialize_inputs(inputs.as_bytes())?;
     println!("Inputs loaded in {:?}", start.elapsed());
 
-    let start = Instant::now();
+    let start = std::time::Instant::now();
     let (nodes, signals, input_mapping): (Box<dyn NodesInterface>, Vec<usize>, InputSignalsInfo) =
         deserialize_witnesscalc_graph_from_bytes(graph_data).unwrap();
     println!("Graph loaded in {:?}", start.elapsed());
 
-    let start = Instant::now();
+    let start = std::time::Instant::now();
+    // let mut inputs_buffer = get_inputs_buffer(nodes.get_inputs_size());
+    // populate_inputs(&inputs, &input_mapping, &mut inputs_buffer);
     println!("Inputs populated in {:?}", start.elapsed());
 
     if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {

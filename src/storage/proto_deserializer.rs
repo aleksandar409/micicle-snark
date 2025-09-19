@@ -1,7 +1,7 @@
 use std::io::{Cursor, Error, ErrorKind};
 use crate::field::{FieldOperations, FieldOps, U254, U64};
 use crate::graph::{Node, Nodes, NodesInterface, NodesStorage, Operation, TresOperation, UnoOperation, VecNodes};
-use crate::InputSignalsInfo;
+use crate::witness_calc::InputSignalsInfo;
 use crate::storage::{read_message, WriteBackReader, WITNESSCALC_GRAPH_MAGIC};
 
 // deserialize_witnesscalc_graph_from_bytes is almost the same as

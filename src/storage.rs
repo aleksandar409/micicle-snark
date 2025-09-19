@@ -7,7 +7,7 @@ use prost::Message;
 use ruint::aliases::U256;
 use crate::field::{FieldOps, U254};
 use crate::graph::{Nodes, NodesInterface, NodesStorage, Operation, TresOperation, UnoOperation, VecNodes};
-use crate::InputSignalsInfo;
+use crate::witness_calc::InputSignalsInfo;
 use crate::proto::SignalDescription;
 use crate::proto::vm::{IoDef, IoDefs};
 use crate::vm::{Function, Template};

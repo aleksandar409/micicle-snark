@@ -14,6 +14,15 @@ mod vm2;
 mod parser;
 mod witness_calc;
 
+// Protocol buffer generated code
+pub mod proto {
+    include!(concat!(env!("OUT_DIR"), "/messages.rs"));
+    
+    pub mod vm {
+        include!(concat!(env!("OUT_DIR"), "/vm.rs"));
+    }
+}
+
 use cache::VerificationKey;
 pub use cache::{CacheManager, ZKeyCache};
 pub use witness_calc::{calc_witness, calc_witness_from_files, WitnessResult};
@@ -23,6 +32,19 @@ use icicle_core::curve::{Affine, Projective};
 use proof_helper::{groth16_prove_helper, groth16_verify_helper, Proof};
 use std::time::Instant;
 use serde_json;
+use indicatif::{ProgressBar, ProgressStyle};
+
+pub fn progress_bar(n: usize) -> ProgressBar {
+    let n: u64 = n.try_into().unwrap();
+    let pb = ProgressBar::new(n);
+    pb.set_style(
+        ProgressStyle::default_bar()
+            .template("{spinner:.green} [{elapsed_precise}] [{bar:40.cyan/blue}] {pos}/{len} ({eta})\n{msg}")
+            .unwrap()
+            .progress_chars("#>-")
+    );
+    pb
+}
 
 pub type F = ScalarField;
 pub type C1 = CurveCfg;
