@@ -269,6 +269,14 @@ impl Command {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Check if we have command line arguments for service mode
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() > 1 && args[1] == "service" {
+        // Run service mode directly without CLI
+        return run_service_mode(args).await;
+    }
+
+    // Otherwise run in CLI mode
     let mut input = String::new();
     let stdin = io::stdin();
     let mut handle = stdin.lock();
@@ -465,5 +473,146 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     println!("Exiting CLI worker...");
+    Ok(())
+}
+
+async fn run_service_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
+    // Parse command line arguments for service mode
+    let mut circuit = None;
+    let mut zkey = None;
+    let mut device = None;
+    let mut port = None;
+    let mut host = None;
+    let mut config_file = None;
+    let mut generate_config = false;
+
+    let mut i = 2; // Skip "service" command
+    while i < args.len() {
+        match args[i].as_str() {
+            "--circuit" => {
+                if i + 1 < args.len() {
+                    circuit = Some(args[i + 1].clone());
+                    i += 2;
+                } else {
+                    eprintln!("Error: --circuit requires a value");
+                    return Ok(());
+                }
+            }
+            "--zkey" => {
+                if i + 1 < args.len() {
+                    zkey = Some(args[i + 1].clone());
+                    i += 2;
+                } else {
+                    eprintln!("Error: --zkey requires a value");
+                    return Ok(());
+                }
+            }
+            "--device" => {
+                if i + 1 < args.len() {
+                    device = Some(args[i + 1].clone());
+                    i += 2;
+                } else {
+                    eprintln!("Error: --device requires a value");
+                    return Ok(());
+                }
+            }
+            "--port" => {
+                if i + 1 < args.len() {
+                    port = args[i + 1].parse().ok();
+                    i += 2;
+                } else {
+                    eprintln!("Error: --port requires a value");
+                    return Ok(());
+                }
+            }
+            "--host" => {
+                if i + 1 < args.len() {
+                    host = Some(args[i + 1].clone());
+                    i += 2;
+                } else {
+                    eprintln!("Error: --host requires a value");
+                    return Ok(());
+                }
+            }
+            "--config" => {
+                if i + 1 < args.len() {
+                    config_file = Some(args[i + 1].clone());
+                    i += 2;
+                } else {
+                    eprintln!("Error: --config requires a value");
+                    return Ok(());
+                }
+            }
+            "--generate-config" => {
+                generate_config = true;
+                i += 1;
+            }
+            "--help" => {
+                Command::print_help();
+                return Ok(());
+            }
+            _ => {
+                eprintln!("Unknown argument: {}", args[i]);
+                Command::print_help();
+                return Ok(());
+            }
+        }
+    }
+
+    if generate_config {
+        let config_path = std::path::PathBuf::from("icicle-snark-config.json");
+        match config::ServiceConfig::generate_example(&config_path) {
+            Ok(_) => {
+                println!("✅ Generated example config file: {:?}", config_path);
+                println!("Edit the config file and run: service --config {:?}", config_path);
+            }
+            Err(e) => {
+                eprintln!("❌ Failed to generate config file: {}", e);
+            }
+        }
+        return Ok(());
+    }
+
+    // Load configuration
+    let config_path = config_file.map(|f| std::path::PathBuf::from(f));
+    let overrides = config::ConfigOverrides::from_args(
+        port,
+        host,
+        circuit.map(|c| std::path::PathBuf::from(c)),
+        zkey.map(|z| std::path::PathBuf::from(z)),
+        device,
+    );
+    
+    let config = match config::ServiceConfig::load(config_path, overrides) {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            eprintln!("❌ Failed to load config: {}", e);
+            return Ok(());
+        }
+    };
+    
+    println!("🚀 Starting prove service...");
+    println!("Config: {:?}", config);
+    
+    // Initialize the service
+    match service::initialize_service(
+        config.circuit.file.to_string_lossy().to_string(),
+        config.zkey.file.to_string_lossy().to_string(),
+        config.device.r#type.clone(),
+    ).await {
+        Ok(_) => {
+            println!("✅ Service initialized successfully!");
+            println!("🌐 Starting HTTP server on {}:{}...", config.service.host, config.service.port);
+            
+            // Start the HTTP server
+            if let Err(e) = service::start_server_with_config(config).await {
+                eprintln!("❌ HTTP server failed: {}", e);
+            }
+        }
+        Err(e) => {
+            eprintln!("❌ Service initialization failed: {}", e);
+        }
+    }
+
     Ok(())
 }
