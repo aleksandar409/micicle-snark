@@ -8,7 +8,7 @@ use anyhow::anyhow;
 use wtns_file::FieldElement;
 
 // Import the copied modules
-use crate::graph::{evaluate_gpu_optimized, Nodes, NodesInterface, NodesStorage, VecNodes};
+use crate::graph::{evaluate, Nodes, NodesInterface, NodesStorage, VecNodes};
 use crate::field::{Field, FieldOperations, FieldOps, U254, U64};
 use crate::storage::proto_deserializer::deserialize_witnesscalc_graph_from_bytes;
 
@@ -125,7 +125,7 @@ fn calc_witness_typed<T: FieldOps, NS: NodesStorage>(
     let inputs = create_inputs(&inputs, input_mapping)?;
     println!("Inputs created in {:?}", start.elapsed());
     let start = std::time::Instant::now();
-    let result = evaluate_gpu_optimized(
+    let result = evaluate(
         &nodes.ff, &nodes.nodes, &inputs, signals,
         &nodes.constants);
     println!("Witness evaluated in {:?}", start.elapsed());

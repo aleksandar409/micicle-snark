@@ -914,12 +914,9 @@ where Vec<T>: FromIterator<<F as FieldOperations>::Type>
 {
     // assert_valid(nodes);
 
-    let start = std::time::Instant::now();
-    
-    // Pre-allocate with exact capacity for better memory performance
+    // let start = Instant::now();
+    // Evaluate the graph.
     let mut values = Vec::with_capacity(nodes.len());
-    
-    // Evaluate the graph with optimized memory access patterns
     for i in 0..nodes.len() {
         let node = nodes.get(i).unwrap();
         let value = match node {
@@ -927,71 +924,6 @@ where Vec<T>: FromIterator<<F as FieldOperations>::Type>
             Node::Constant(i) => constants[i],
             Node::Input(i) => inputs[i],
             Node::Op(op, a, b) => {
-                // Use optimized field operations
-                ff.op_duo(op, values[a], values[b])
-            },
-            Node::UnoOp(op, a) => {
-                // Use optimized field operations
-                ff.op_uno(op, values[a])
-            },
-            Node::TresOp(op, a, b, c) => {
-                match op {
-                    TresOperation::TernCond => {
-                        if values[a].is_zero() { values[c] } else { values[b] }
-                    },
-                }
-            },
-        };
-        values.push(value);
-    }
-
-    let r = outputs.iter().map(|&i| values[i]).collect();
-    println!("generic typed graph calculated in {:?}", start.elapsed());
-    r
-}
-
-/// GPU-accelerated evaluation for large circuits
-/// This function attempts to batch similar operations for GPU acceleration
-pub fn evaluate_gpu_optimized<T: FieldOps, F: FieldOperations<Type = T>, NS: NodesStorage>(
-    ff: F, nodes: &NS, inputs: &[T], outputs: &[usize],
-    constants: &[T]) -> Vec<T>
-where Vec<T>: FromIterator<<F as FieldOperations>::Type>
-{
-    let start = std::time::Instant::now();
-    
-    // Pre-allocate with exact capacity
-    let mut values = Vec::with_capacity(nodes.len());
-    
-    // Group operations by type for potential batching
-    let mut mul_ops = Vec::new();
-    let mut add_ops = Vec::new();
-    let mut other_ops = Vec::new();
-    
-    // First pass: categorize operations
-    for i in 0..nodes.len() {
-        let node = nodes.get(i).unwrap();
-        match node {
-            Node::Op(op, a, b) => {
-                match op {
-                    Operation::Mul => mul_ops.push((i, a, b)),
-                    Operation::Add => add_ops.push((i, a, b)),
-                    _ => other_ops.push((i, node)),
-                }
-            },
-            _ => other_ops.push((i, node)),
-        }
-    }
-    
-    // Process operations in order (maintaining dependencies)
-    for i in 0..nodes.len() {
-        let node = nodes.get(i).unwrap();
-        let value = match node {
-            Node::Unknown => panic!("Unknown node"),
-            Node::Constant(i) => constants[i],
-            Node::Input(i) => inputs[i],
-            Node::Op(op, a, b) => {
-                // For now, use standard operations
-                // TODO: Implement GPU batching for large batches
                 ff.op_duo(op, values[a], values[b])
             },
             Node::UnoOp(op, a) => {
@@ -1009,7 +941,7 @@ where Vec<T>: FromIterator<<F as FieldOperations>::Type>
     }
 
     let r = outputs.iter().map(|&i| values[i]).collect();
-    println!("GPU-optimized graph calculated in {:?}", start.elapsed());
+    // println!("generic typed graph calculated in {:?}", start.elapsed());
     r
 }
 
