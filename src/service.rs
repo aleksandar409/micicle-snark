@@ -148,16 +148,15 @@ pub async fn initialize_service(circuit_file: String, zkey_file: String, device:
 }
 
 // Get the service state
-fn get_service_state() -> Result<Arc<Mutex<Option<ServiceState>>>> {
+fn get_service_state() -> Result<&'static Mutex<Option<ServiceState>>> {
     SERVICE_STATE.get()
         .ok_or_else(|| anyhow::anyhow!("Service not initialized"))
-        .map(|s| Arc::new(s.clone()))
 }
 
 // HTTP handlers
 async fn handle_prove_request(
     request: ProveRequest,
-    state: Arc<Mutex<Option<ServiceState>>>,
+    state: &'static Mutex<Option<ServiceState>>,
 ) -> Result<impl warp::Reply, warp::Rejection> {
     // Get the service state without holding the lock across await
     let (graph_data, zkey_cache) = {
@@ -218,7 +217,7 @@ pub async fn start_server(port: u16) -> Result<()> {
     let prove = warp::path("prove")
         .and(warp::post())
         .and(warp::body::json())
-        .and(warp::any().map(move || state.clone()))
+        .and(warp::any().map(move || state))
         .and_then(handle_prove_request);
 
     let health = warp::path("health")
