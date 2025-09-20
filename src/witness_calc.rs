@@ -52,7 +52,7 @@ fn get_or_load_global_graph_cache(graph_data: &[u8]) -> Result<&'static Mutex<Op
         println!("Loading graph data into global cache...");
         let start = std::time::Instant::now();
         let (_, signals, input_mapping) = deserialize_witnesscalc_graph_from_bytes(graph_data)?;
-        println!("Graph loaded in {:?}", start.elapsed());
+        println!("Graph loaded in 1 {:?}", start.elapsed());
         
         *cache_guard = Some(GlobalGraphCache {
             signals,
@@ -81,7 +81,7 @@ pub fn calc_witness_with_global_cache(
     let start = std::time::Instant::now();
     let (nodes, _, _): (Box<dyn NodesInterface>, Vec<usize>, InputSignalsInfo) =
         deserialize_witnesscalc_graph_from_bytes(&cached.graph_data).unwrap();
-    println!("Graph loaded in {:?}", start.elapsed());
+    println!("Graph loaded in 2 {:?}", start.elapsed());
     
     let start = std::time::Instant::now();
     println!("Inputs populated in {:?}", start.elapsed());
@@ -131,7 +131,7 @@ pub fn calc_witness(
     let start = std::time::Instant::now();
     let (nodes, signals, input_mapping): (Box<dyn NodesInterface>, Vec<usize>, InputSignalsInfo) =
         deserialize_witnesscalc_graph_from_bytes(graph_data).unwrap();
-    println!("Graph loaded in {:?}", start.elapsed());
+    println!("Graph loaded in 3 {:?}", start.elapsed());
 
     // let start = std::time::Instant::now();
     // let mut inputs_buffer = get_inputs_buffer(nodes.get_inputs_size());
