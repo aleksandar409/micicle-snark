@@ -162,12 +162,15 @@ async fn handle_prove_request(
     state: &'static Mutex<Option<ServiceState>>,
 ) -> Result<impl warp::Reply, warp::Rejection> {
     // Get the service state without holding the lock across await
-    let (graph_data, zkey_cache) = {
+    let (graph_data, zkey_cache, device) = {
         let state_guard = state.lock().unwrap();
         let service_state = state_guard.as_ref()
             .ok_or_else(|| warp::reject::custom(ServiceError::NotInitialized))?;
-        (service_state.graph_data.clone(), service_state.zkey_cache.as_ref().unwrap().clone())
+        (service_state.graph_data.clone(), service_state.zkey_cache.as_ref().unwrap().clone(), service_state.device.clone())
     };
+    
+    // Ensure CUDA device is active for this thread
+    crate::try_load_and_set_backend_device(&device);
 
     // Determine input source and get inputs
     let inputs = match (&request.inputs, &request.input_file) {
