@@ -226,38 +226,16 @@ pub fn calc_witness_from_files(
     })
 }
 
-/// Calculate witness with graph caching for better performance
-pub fn calc_witness_with_cache(
+/// Calculate witness (simplified version without graph caching for now)
+pub fn calc_witness_simple(
     inputs: &str,
     graph_data: &[u8],
-    cache_manager: &mut crate::cache::CacheManager,
 ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let start = std::time::Instant::now();
     println!("Inputs loaded in {:?}", start.elapsed());
 
-    // Create a cache key based on graph data hash
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
-    let mut hasher = DefaultHasher::new();
-    graph_data.hash(&mut hasher);
-    let graph_key = format!("graph_{}", hasher.finish());
-
     let start = std::time::Instant::now();
-    let (nodes, signals, input_mapping) = if cache_manager.contains_graph(&graph_key) {
-        println!("Using cached graph data");
-        let cached = cache_manager.get_graph_cache(&graph_key).unwrap();
-        (cached.nodes.clone(), cached.signals.clone(), cached.input_mapping.clone())
-    } else {
-        println!("Computing and caching graph data");
-        let (nodes, signals, input_mapping) = deserialize_witnesscalc_graph_from_bytes(graph_data)?;
-        let graph_cache = crate::cache::GraphCache {
-            nodes: nodes.clone(),
-            signals: signals.clone(),
-            input_mapping: input_mapping.clone(),
-        };
-        cache_manager.insert_graph_cache(&graph_key, graph_cache);
-        (nodes, signals, input_mapping)
-    };
+    let (nodes, signals, input_mapping) = deserialize_witnesscalc_graph_from_bytes(graph_data)?;
     println!("Graph loaded in {:?}", start.elapsed());
 
     let start = std::time::Instant::now();
@@ -267,14 +245,14 @@ pub fn calc_witness_with_cache(
         let result = calc_witness_typed(nodes, inputs, &input_mapping, &signals)?;
         let vec_witness: Vec<FieldElement<32>> = result
             .iter()
-            .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
+            .map(|a: &U254| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
             .collect();
         Ok(wtns_from_witness2(vec_witness, nodes.prime()))
     } else if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U64, VecNodes>>() {
         let result = calc_witness_typed(nodes, inputs, &input_mapping, &signals)?;
         let vec_witness: Vec<FieldElement<8>> = result
             .iter()
-            .map(|a| TryInto::<[u8; 8]>::try_into(a.as_le_slice()).unwrap().into())
+            .map(|a: &U64| TryInto::<[u8; 8]>::try_into(a.as_le_slice()).unwrap().into())
             .collect();
         Ok(wtns_from_witness2(vec_witness, nodes.prime()))
     } else {

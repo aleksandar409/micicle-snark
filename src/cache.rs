@@ -19,7 +19,6 @@ use std::{mem, slice};
 
 use crate::conversions::from_u8;
 use crate::file_wrapper::FileWrapper;
-use crate::graph::NodesInterface;
 use crate::zkey::ZKey;
 use crate::{F, G1, G2};
 
@@ -108,18 +107,9 @@ impl<'de> Deserialize<'de> for VerificationKey {
     }
 }
 
-// Graph cache for storing deserialized circuit data
-#[derive(Clone)]
-pub struct GraphCache {
-    pub nodes: Box<dyn NodesInterface>,
-    pub signals: Vec<usize>,
-    pub input_mapping: crate::witness_calc::InputSignalsInfo,
-}
-
 #[derive(Default)]
 pub struct CacheManager {
     cache: HashMap<String, ZKeyCache>,
-    graph_cache: HashMap<String, GraphCache>,
     last_key: String,
 }
 
@@ -327,28 +317,4 @@ impl CacheManager {
         Ok(scalars)
     }
 
-    // Graph cache methods
-    pub fn get_graph_cache(&mut self, key: &str) -> Option<&GraphCache> {
-        self.graph_cache.get(key)
-    }
-
-    pub fn insert_graph_cache(&mut self, key: &str, graph_cache: GraphCache) {
-        self.graph_cache.insert(key.to_string(), graph_cache);
-    }
-
-    pub fn contains_graph(&self, key: &str) -> bool {
-        self.graph_cache.contains_key(key)
-    }
-
-    pub fn compute_graph(&mut self, graph_data: &[u8]) -> Result<GraphCache, Box<dyn std::error::Error>> {
-        use crate::storage::proto_deserializer::deserialize_witnesscalc_graph_from_bytes;
-        
-        let (nodes, signals, input_mapping) = deserialize_witnesscalc_graph_from_bytes(graph_data)?;
-        
-        Ok(GraphCache {
-            nodes,
-            signals,
-            input_mapping,
-        })
-    }
 }

@@ -1,4 +1,4 @@
-use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data, try_load_and_set_backend_device, calc_witness_with_cache};
+use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data, try_load_and_set_backend_device, calc_witness_simple};
 use std::io::{self, BufRead, Write};
 
 enum ProofSystem {
@@ -333,7 +333,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 };
                 
-                let witness_data = match calc_witness_with_cache(&inputs_json, &graph_data, &mut cache_manager) {
+                let witness_data = match calc_witness_simple(&inputs_json, &graph_data) {
                     Ok(data) => data,
                     Err(e) => {
                         eprintln!("Witness calculation failed: {}", e);
