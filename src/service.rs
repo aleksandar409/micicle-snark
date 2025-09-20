@@ -16,8 +16,10 @@ impl warp::reject::Reject for ServiceError {}
 
 use crate::{
     calc_witness, groth16_prove_helper_from_data, try_load_and_set_backend_device,
-    CacheManager, ZKeyCache, Nodes, VecNodes, InputSignalsInfo
+    CacheManager, ZKeyCache
 };
+use crate::graph::{Nodes, VecNodes};
+use crate::witness_calc::InputSignalsInfo;
 
 // Global service state
 struct ServiceState {
