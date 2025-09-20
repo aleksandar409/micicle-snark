@@ -1,4 +1,5 @@
 use std::io::{Cursor, Error, ErrorKind};
+use std::time::Instant;
 use crate::field::{FieldOperations, FieldOps, U254, U64};
 use crate::graph::{Node, Nodes, NodesInterface, NodesStorage, Operation, TresOperation, UnoOperation, VecNodes};
 use crate::witness_calc::InputSignalsInfo;
