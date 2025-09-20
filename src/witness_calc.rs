@@ -22,12 +22,15 @@ struct GlobalGraphCache {
     input_mapping: InputSignalsInfo,
     graph_data: Vec<u8>,
     graph_data_hash: u64, // To detect if graph file changed
+    // Store the concrete node types
+    nodes_u254: Option<Nodes<U254, VecNodes>>,
+    nodes_u64: Option<Nodes<U64, VecNodes>>,
 }
 
 /// Global cache instance
 static GLOBAL_GRAPH_CACHE: OnceLock<Mutex<Option<GlobalGraphCache>>> = OnceLock::new();
 
-/// Calculate witness with optimized global caching (only deserialize once)
+/// Calculate witness with optimized global caching (cache everything, no deserialization on subsequent calls)
 pub fn calc_witness_with_global_cache(
     inputs: &str,
     graph_data: &[u8],
@@ -57,14 +60,25 @@ pub fn calc_witness_with_global_cache(
         let (nodes, signals, input_mapping) = deserialize_witnesscalc_graph_from_bytes(graph_data)?;
         println!("Graph loaded in {:?}", start.elapsed());
         
-        // Cache the metadata for future use
+        // Extract and cache the concrete node types
+        let (nodes_u254, nodes_u64) = if let Some(nodes_u254) = nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {
+            (Some(nodes_u254.clone()), None)
+        } else if let Some(nodes_u64) = nodes.as_any().downcast_ref::<Nodes<U64, VecNodes>>() {
+            (None, Some(nodes_u64.clone()))
+        } else {
+            return Err(anyhow!("Invalid nodes type").into());
+        };
+        
+        // Cache everything for future use
         *cache_guard = Some(GlobalGraphCache {
             signals: signals.clone(),
             input_mapping: input_mapping.clone(),
             graph_data: graph_data.to_vec(),
             graph_data_hash,
+            nodes_u254,
+            nodes_u64,
         });
-        println!("Global graph cache updated!");
+        println!("Global graph cache updated with nodes!");
         
         // Use the freshly deserialized data directly
         let start = std::time::Instant::now();
@@ -93,19 +107,14 @@ pub fn calc_witness_with_global_cache(
             Err(anyhow!("Invalid nodes type").into())
         }
     } else {
-        println!("Using cached global graph data!");
+        println!("Using cached global graph data and nodes!");
         let cached = cache_guard.as_ref().unwrap();
-        
-        // We still need to deserialize the nodes, but we have signals and input_mapping cached
-        let start = std::time::Instant::now();
-        let (nodes, _, _): (Box<dyn NodesInterface>, Vec<usize>, InputSignalsInfo) =
-            deserialize_witnesscalc_graph_from_bytes(&cached.graph_data).unwrap();
-        println!("Graph loaded in {:?}", start.elapsed());
         
         let start = std::time::Instant::now();
         println!("Inputs populated in {:?}", start.elapsed());
 
-        if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {
+        // Use the cached nodes directly - no deserialization needed!
+        if let Some(ref nodes) = cached.nodes_u254 {
             let start = std::time::Instant::now();
             let result = calc_witness_typed(nodes, inputs, &cached.input_mapping, &cached.signals)?;
             let vec_witness: Vec<FieldElement<32>> = result
@@ -115,7 +124,7 @@ pub fn calc_witness_with_global_cache(
 
             println!("Witness typed calculation completed in {:?}", start.elapsed());
             Ok(wtns_from_witness2(vec_witness, nodes.prime()))
-        } else if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U64, VecNodes>>() {
+        } else if let Some(ref nodes) = cached.nodes_u64 {
             let start = std::time::Instant::now();
             let result = calc_witness_typed(nodes, inputs, &cached.input_mapping, &cached.signals)?;
             let vec_witness: Vec<FieldElement<8>> = result
@@ -125,7 +134,7 @@ pub fn calc_witness_with_global_cache(
             println!("Witness typed 22222 calculation completed in {:?}", start.elapsed());
             Ok(wtns_from_witness2(vec_witness, nodes.prime()))
         } else {
-            Err(anyhow!("Invalid nodes type").into())
+            Err(anyhow!("No cached nodes available").into())
         }
     }
 }
