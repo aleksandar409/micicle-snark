@@ -10,7 +10,7 @@ use anyhow::Result;
 
 use crate::{
     witness_calc::{calc_witness, InputSignalsInfo},
-    cache::ZKeyCache,
+    cache::{ZKeyCache, CacheManager},
     proof_helper::groth16_prove_helper_from_data,
     try_load_and_set_backend_device,
 };
@@ -69,7 +69,8 @@ impl ProveService {
         // 3. Load and deserialize ZKey
         println!("🔑 Loading ZKey...");
         let start = std::time::Instant::now();
-        let zkey_cache = crate::cache::ZKeyCache::from_file(zkey_file)?;
+        let mut cache_manager = CacheManager::default();
+        let zkey_cache = cache_manager.compute(zkey_file)?;
         println!("✅ ZKey loaded in {:?}", start.elapsed());
         
         println!("🎉 ProveService initialized successfully!");
@@ -99,7 +100,8 @@ impl ProveService {
         
         // 1. Calculate witness using pre-loaded graph
         let witness_start = std::time::Instant::now();
-        let witness_data = calc_witness(inputs_json, &self.graph_data_bytes)?;
+        let witness_data = calc_witness(inputs_json, &self.graph_data_bytes)
+            .map_err(|e| anyhow::anyhow!("Witness calculation failed: {}", e))?;
         println!("⚡ Witness calculated in {:?}", witness_start.elapsed());
         
         // 2. Generate proof using pre-loaded ZKey
@@ -107,7 +109,7 @@ impl ProveService {
         let (proof_result, public_inputs) = groth16_prove_helper_from_data(
             &witness_data,
             &self.zkey_cache,
-        )?;
+        ).map_err(|e| anyhow::anyhow!("Proof generation failed: {}", e))?;
         println!("🔐 Proof generated in {:?}", proof_start.elapsed());
         
         let processing_time = start.elapsed();
@@ -180,7 +182,9 @@ impl ProveServer {
             .and(warp::post())
             .and(warp::body::json())
             .and(warp::any().map(move || service.clone()))
-            .and_then(handle_prove_request);
+            .and_then(|request: ProveRequest, service: Arc<RwLock<ProveService>>| async move {
+                handle_prove_request(request, service).await
+            });
         
         // CORS configuration
         let cors = warp::cors()
