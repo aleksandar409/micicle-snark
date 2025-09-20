@@ -7,12 +7,16 @@ use crate::graph::{Node, Nodes, NodesInterface, NodesStorage, Operation, TresOpe
 use crate::witness_calc::InputSignalsInfo;
 use crate::storage::{read_message, WriteBackReader, WITNESSCALC_GRAPH_MAGIC};
 
-// Global cache for deserialized graph data (U254 case only)
+// Global cache for deserialized graph metadata (U254 case only)
 struct GraphCache {
-    nodes: Box<dyn NodesInterface>,
     witness_signals: Vec<usize>,
     input_signals: InputSignalsInfo,
     graph_bytes: Vec<u8>,
+    // Cache the parsed metadata to avoid re-parsing
+    prime: U254,
+    curve_name: String,
+    nodes_num: u64,
+    vm_ptr: u64,
 }
 
 static GLOBAL_GRAPH_CACHE: OnceLock<Mutex<Option<GraphCache>>> = OnceLock::new();
@@ -24,19 +28,15 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
     bytes: &[u8]
 ) -> std::io::Result<(Box<dyn NodesInterface>, Vec<usize>, InputSignalsInfo)> {
 
-    // Check if we have cached data
+    // Check if we have cached metadata
     if let Some(cache) = GLOBAL_GRAPH_CACHE.get() {
         if let Ok(cached) = cache.lock() {
             if let Some(ref cached_data) = *cached {
                 // Check if this is the same graph data
                 if cached_data.graph_bytes == bytes {
-                    println!("🚀 Using cached graph data - skipping 127ms deserialization!");
-                    // Return the cached nodes directly - no deserialization needed!
-                    return Ok((
-                        cached_data.nodes.clone(),
-                        cached_data.witness_signals.clone(),
-                        cached_data.input_signals.clone(),
-                    ));
+                    println!("🚀 Using cached metadata - skipping metadata parsing, but still need to deserialize nodes");
+                    // Use cached metadata but still deserialize nodes (this is the expensive part)
+                    return deserialize_nodes_with_cached_metadata(bytes, cached_data);
                 }
             }
         }
@@ -126,21 +126,52 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
 
     println!("deserialize_witnesscalc_graph_from_bytes 5 ::: {:?}", start.elapsed());
     
-    // Cache the results for future calls
+    // Cache the metadata for future calls
     let cache = GLOBAL_GRAPH_CACHE.get_or_init(|| Mutex::new(None));
     if let Ok(mut cached) = cache.lock() {
         *cached = Some(GraphCache {
-            nodes: outer_nodes.clone(),
             witness_signals: witness_signals.clone(),
             input_signals: input_signals.clone(),
             graph_bytes: bytes.to_vec(),
+            prime,
+            curve_name: curve_name.to_string(),
+            nodes_num,
+            vm_ptr,
         });
-        println!("💾 Cached graph data for future calls");
+        println!("💾 Cached graph metadata for future calls");
     }
     
     Ok((outer_nodes, witness_signals, input_signals))
 }
 
+// Helper function to deserialize only the nodes when we have cached metadata
+fn deserialize_nodes_with_cached_metadata(
+    bytes: &[u8],
+    cached_data: &GraphCache,
+) -> std::io::Result<(Box<dyn NodesInterface>, Vec<usize>, InputSignalsInfo)> {
+    let start = Instant::now();
+    
+    // Use cached metadata to skip the expensive parsing
+    let mut idx: usize = WITNESSCALC_GRAPH_MAGIC.len() + 8; // Skip magic + nodes_num
+    
+    // Deserialize only the nodes (the expensive part)
+    let node_storage = VecNodes::new();
+    let mut nodes = Nodes::new(cached_data.prime, &cached_data.curve_name, node_storage);
+    for _ in 0..cached_data.nodes_num {
+        let (msg_len, int_len) = decode_varint_u32(&bytes[idx..])?;
+        idx += int_len;
+        decode_node(&bytes[idx..idx+msg_len as usize], &mut nodes)?;
+        idx += msg_len as usize;
+    }
+    
+    println!("⚡ Fast node deserialization (cached metadata): {:?}", start.elapsed());
+    
+    Ok((
+        Box::new(nodes),
+        cached_data.witness_signals.clone(),
+        cached_data.input_signals.clone(),
+    ))
+}
 
 #[repr(u8)]
 #[derive(Debug)]
