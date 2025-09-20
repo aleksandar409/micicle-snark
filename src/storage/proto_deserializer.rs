@@ -1,21 +1,12 @@
 use std::io::{Cursor, Error, ErrorKind};
 use std::time::Instant;
-use std::sync::{OnceLock, Mutex};
 use std::collections::HashMap;
 use crate::field::{FieldOperations, FieldOps, U254, U64};
 use crate::graph::{Node, Nodes, NodesInterface, NodesStorage, Operation, TresOperation, UnoOperation, VecNodes};
 use crate::witness_calc::InputSignalsInfo;
 use crate::storage::{read_message, WriteBackReader, WITNESSCALC_GRAPH_MAGIC};
 
-// Global cache for deserialized graph data (U254 case only)
-struct GraphCache {
-    nodes: Nodes<U254, VecNodes>,
-    witness_signals: Vec<usize>,
-    input_signals: InputSignalsInfo,
-    graph_bytes: Vec<u8>,
-}
-
-static GLOBAL_GRAPH_CACHE: OnceLock<Mutex<Option<GraphCache>>> = OnceLock::new();
+// No longer needed - caching is handled in calc_witness() function
 
 // deserialize_witnesscalc_graph_from_bytes is almost the same as
 // deserialize_witnesscalc_graph but with custom implemented protobuf parser
@@ -24,23 +15,7 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
     bytes: &[u8]
 ) -> std::io::Result<(Nodes<U254, VecNodes>, Vec<usize>, InputSignalsInfo)> {
 
-    // Check if we have cached data
-    if let Some(cache) = GLOBAL_GRAPH_CACHE.get() {
-        if let Ok(cached) = cache.lock() {
-            if let Some(ref cached_data) = *cached {
-                // Check if this is the same graph data
-                if cached_data.graph_bytes == bytes {
-                    println!("🚀 Using cached graph data - skipping 127ms deserialization!");
-                    // Return the cached nodes directly - no deserialization needed!
-                    return Ok((
-                        cached_data.nodes.clone(),
-                        cached_data.witness_signals.clone(),
-                        cached_data.input_signals.clone(),
-                    ));
-                }
-            }
-        }
-    }
+    // Caching is now handled in calc_witness() function
 
     let start = Instant::now();
     if bytes.len() < WITNESSCALC_GRAPH_MAGIC.len() {
@@ -126,17 +101,7 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
 
     println!("deserialize_witnesscalc_graph_from_bytes 5 ::: {:?}", start.elapsed());
     
-    // Cache the results for future calls
-    let cache = GLOBAL_GRAPH_CACHE.get_or_init(|| Mutex::new(None));
-    if let Ok(mut cached) = cache.lock() {
-        *cached = Some(GraphCache {
-            nodes: outer_nodes.clone(),
-            witness_signals: witness_signals.clone(),
-            input_signals: input_signals.clone(),
-            graph_bytes: bytes.to_vec(),
-        });
-        println!("💾 Cached graph data for future calls");
-    }
+    // Caching is now handled in calc_witness() function
     
     Ok((outer_nodes, witness_signals, input_signals))
 }
