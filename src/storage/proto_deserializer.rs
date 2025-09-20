@@ -30,7 +30,8 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
     let mut br = WriteBackReader::new(r);
     let md: crate::proto::GraphMetadata = read_message(&mut br)?;
 
-    println!("deserialize_witnesscalc_graph_from_bytes 1 {:?}", start.elapsed());
+    println!("deserialize_witnesscalc_graph_from_bytes 1 ::: {:?}", start.elapsed());
+    let start = Instant::now();
     let (prime, curve_name) = if md.prime.is_none() {
         (
             U254::from_str(
@@ -47,7 +48,9 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
         )
     };
 
-    println!("deserialize_witnesscalc_graph_from_bytes 2 {:?}", start.elapsed());
+    println!("deserialize_witnesscalc_graph_from_bytes 2 ::: {:?}", start.elapsed());
+
+    let start = Instant::now();
     let outer_nodes: Box<dyn NodesInterface> = match prime.bit_len() {
         64 => {
             let start = Instant::now();
@@ -63,7 +66,7 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
                 decode_node(&bytes[idx..idx+msg_len as usize], &mut nodes)?;
                 idx += msg_len as usize;
             }
-            println!("deserialize_witnesscalc_graph_from_bytes 2.1 {:?}", start.elapsed());
+            println!("deserialize_witnesscalc_graph_from_bytes 3.1 ::: {:?}", start.elapsed());
             Box::new(nodes)
         }
         254 => {
@@ -77,7 +80,7 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
                 decode_node(&bytes[idx..idx+msg_len as usize], &mut nodes)?;
                 idx += msg_len as usize;
             }
-            println!("deserialize_witnesscalc_graph_from_bytes 2.2 {:?}", start.elapsed());
+            println!("deserialize_witnesscalc_graph_from_bytes 3.2 ::: {:?}", start.elapsed());
             Box::new(nodes)
         }
         _ => {
@@ -87,20 +90,21 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
         }
     };
 
-    println!("deserialize_witnesscalc_graph_from_bytes 3 {:?}", start.elapsed());
+    println!("deserialize_witnesscalc_graph_from_bytes total 3 ::: {:?}", start.elapsed());
+    let start = Instant::now();
     let witness_signals = md.witness_signals
         .iter()
         .map(|x| *x as usize)
         .collect::<Vec<usize>>();
 
-    println!("deserialize_witnesscalc_graph_from_bytes 3.1 {:?}", start.elapsed());
+    println!("deserialize_witnesscalc_graph_from_bytes 4 ::: {:?}", start.elapsed());
     let input_signals = md.inputs.iter()
         .map(|(k, v)| {
             (k.clone(), (v.offset as usize, v.len as usize))
         })
         .collect::<InputSignalsInfo>();
 
-    println!("deserialize_witnesscalc_graph_from_bytes 4 {:?}", start.elapsed());
+    println!("deserialize_witnesscalc_graph_from_bytes 5 ::: {:?}", start.elapsed());
     Ok((outer_nodes, witness_signals, input_signals))
 }
 
