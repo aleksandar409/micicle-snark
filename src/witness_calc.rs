@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::sync::{OnceLock, Mutex};
 use anyhow::anyhow;
 use wtns_file::FieldElement;
 
@@ -12,6 +13,16 @@ use crate::field::{Field, FieldOperations, FieldOps, U254, U64};
 use crate::storage::proto_deserializer::deserialize_witnesscalc_graph_from_bytes;
 
 pub type InputSignalsInfo = HashMap<String, (usize, usize)>;
+
+// Global cache for witness calculation data
+struct WitnessCache {
+    nodes: Nodes<U254, VecNodes>,
+    signals: Vec<usize>,
+    input_mapping: InputSignalsInfo,
+    graph_data: Vec<u8>,
+}
+
+static GLOBAL_WITNESS_CACHE: OnceLock<Mutex<Option<WitnessCache>>> = OnceLock::new();
 
 /// Witness calculation result
 #[derive(Debug, Clone)]
@@ -32,9 +43,35 @@ pub fn calc_witness(
     // let inputs = deserialize_inputs(inputs.as_bytes())?;
     println!("Inputs loaded in {:?}", start.elapsed());
 
+    // Check if we have cached data for this graph
     let start = std::time::Instant::now();
-    let (nodes, signals, input_mapping): (Nodes<U254, VecNodes>, Vec<usize>, InputSignalsInfo) =
-        deserialize_witnesscalc_graph_from_bytes(graph_data).unwrap();
+    if let Some(cache) = GLOBAL_WITNESS_CACHE.get() {
+        if let Ok(cached) = cache.lock() {
+            if let Some(ref cached_data) = *cached {
+                if cached_data.graph_data == graph_data {
+                    println!("🚀 Using cached witness data - skipping all deserialization!");
+                    // Return cached data directly - no function calls, no cloning!
+                    return Ok(calc_witness_from_cached_data(&cached_data.nodes, &cached_data.signals, &cached_data.input_mapping, inputs)?);
+                }
+            }
+        }
+    }
+    
+    // First time or different graph - deserialize and cache
+    let (nodes, signals, input_mapping) = deserialize_witnesscalc_graph_from_bytes(graph_data).unwrap();
+    
+    // Cache the results
+    let cache = GLOBAL_WITNESS_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(mut cached) = cache.lock() {
+        *cached = Some(WitnessCache {
+            nodes: nodes.clone(),
+            signals: signals.clone(),
+            input_mapping: input_mapping.clone(),
+            graph_data: graph_data.to_vec(),
+        });
+        println!("💾 Cached witness data for future calls");
+    }
+    
     println!("Graph loaded in {:?}", start.elapsed());
 
     let start = std::time::Instant::now();
@@ -51,6 +88,26 @@ pub fn calc_witness(
         .collect();
     println!("Witness calculated in {:?}", start.elapsed());
     println!("Total time: {:?}", total_start.elapsed());
+    Ok(wtns_from_witness2(vec_witness, nodes.prime()))
+}
+
+/// Helper function to calculate witness from cached data (no deserialization needed)
+fn calc_witness_from_cached_data(
+    nodes: &Nodes<U254, VecNodes>,
+    signals: &[usize],
+    input_mapping: &InputSignalsInfo,
+    inputs: &str,
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let start = std::time::Instant::now();
+    
+    // Since we only support U254 case, we can directly use the nodes
+    let result = calc_witness_typed(nodes, inputs, input_mapping, signals)?;
+    let vec_witness: Vec<FieldElement<32>> = result
+        .iter()
+        .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
+        .collect();
+    
+    println!("⚡ Cached witness calculation completed in {:?}", start.elapsed());
     Ok(wtns_from_witness2(vec_witness, nodes.prime()))
 }
 
