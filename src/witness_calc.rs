@@ -3,8 +3,6 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::sync::Mutex;
-use std::sync::OnceLock;
 use anyhow::anyhow;
 use wtns_file::FieldElement;
 
@@ -14,148 +12,6 @@ use crate::field::{Field, FieldOperations, FieldOps, U254, U64};
 use crate::storage::proto_deserializer::deserialize_witnesscalc_graph_from_bytes;
 
 pub type InputSignalsInfo = HashMap<String, (usize, usize)>;
-
-/// Global cache for graph data and metadata
-struct GlobalGraphCache {
-    signals: Vec<usize>,
-    input_mapping: InputSignalsInfo,
-    graph_data: Vec<u8>,
-    graph_data_hash: u64, // To detect if graph file changed
-    // Store the field type to avoid re-detection
-    field_type: FieldType,
-}
-
-#[derive(Debug, Clone, Copy)]
-enum FieldType {
-    U254,
-    U64,
-}
-
-/// Global cache instance
-static GLOBAL_GRAPH_CACHE: OnceLock<Mutex<Option<GlobalGraphCache>>> = OnceLock::new();
-
-/// Calculate witness with optimized global caching (cache everything, no deserialization on subsequent calls)
-pub fn calc_witness_with_global_cache(
-    inputs: &str,
-    graph_data: &[u8],
-) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let cache = GLOBAL_GRAPH_CACHE.get_or_init(|| Mutex::new(None));
-    
-    // Calculate a simple hash of the graph data to detect changes
-    let graph_data_hash = {
-        use std::collections::hash_map::DefaultHasher;
-        use std::hash::{Hash, Hasher};
-        let mut hasher = DefaultHasher::new();
-        graph_data.hash(&mut hasher);
-        hasher.finish()
-    };
-    
-    let mut cache_guard = cache.lock().unwrap();
-    
-    // Check if we need to reload the cache
-    let should_reload = match cache_guard.as_ref() {
-        Some(cached) => cached.graph_data_hash != graph_data_hash,
-        None => true,
-    };
-    
-    if should_reload {
-        println!("Loading graph data into global cache...");
-        let start = std::time::Instant::now();
-        let (nodes, signals, input_mapping) = deserialize_witnesscalc_graph_from_bytes(graph_data)?;
-        println!("Graph loaded in {:?}", start.elapsed());
-        
-        // Determine field type and cache metadata
-        let field_type = if nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>().is_some() {
-            FieldType::U254
-        } else if nodes.as_any().downcast_ref::<Nodes<U64, VecNodes>>().is_some() {
-            FieldType::U64
-        } else {
-            return Err(anyhow!("Invalid nodes type").into());
-        };
-        
-        // Cache everything for future use
-        *cache_guard = Some(GlobalGraphCache {
-            signals: signals.clone(),
-            input_mapping: input_mapping.clone(),
-            graph_data: graph_data.to_vec(),
-            graph_data_hash,
-            field_type,
-        });
-        println!("Global graph cache updated!");
-        
-        // Use the freshly deserialized data directly
-        let start = std::time::Instant::now();
-        println!("Inputs populated in {:?}", start.elapsed());
-
-        if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {
-            let start = std::time::Instant::now();
-            let result = calc_witness_typed(nodes, inputs, &input_mapping, &signals)?;
-            let vec_witness: Vec<FieldElement<32>> = result
-                .iter()
-                .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
-                .collect();
-
-            println!("Witness typed calculation completed in {:?}", start.elapsed());
-            Ok(wtns_from_witness2(vec_witness, nodes.prime()))
-        } else if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U64, VecNodes>>() {
-            let start = std::time::Instant::now();
-            let result = calc_witness_typed(nodes, inputs, &input_mapping, &signals)?;
-            let vec_witness: Vec<FieldElement<8>> = result
-                .iter()
-                .map(|a| TryInto::<[u8; 8]>::try_into(a.as_le_slice()).unwrap().into())
-                .collect();
-            println!("Witness typed 22222 calculation completed in {:?}", start.elapsed());
-            Ok(wtns_from_witness2(vec_witness, nodes.prime()))
-        } else {
-            Err(anyhow!("Invalid nodes type").into())
-        }
-    } else {
-        println!("Using cached global graph data!");
-        let cached = cache_guard.as_ref().unwrap();
-        
-        // We still need to deserialize the nodes, but we have signals and input_mapping cached
-        let start = std::time::Instant::now();
-        let (nodes, _, _): (Box<dyn NodesInterface>, Vec<usize>, InputSignalsInfo) =
-            deserialize_witnesscalc_graph_from_bytes(&cached.graph_data).unwrap();
-        println!("Graph loaded in {:?}", start.elapsed());
-        
-        let start = std::time::Instant::now();
-        println!("Inputs populated in {:?}", start.elapsed());
-
-        // Use the cached field type to avoid re-detection
-        match cached.field_type {
-            FieldType::U254 => {
-                if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {
-                    let start = std::time::Instant::now();
-                    let result = calc_witness_typed(nodes, inputs, &cached.input_mapping, &cached.signals)?;
-                    let vec_witness: Vec<FieldElement<32>> = result
-                        .iter()
-                        .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
-                        .collect();
-
-                    println!("Witness typed calculation completed in {:?}", start.elapsed());
-                    Ok(wtns_from_witness2(vec_witness, nodes.prime()))
-                } else {
-                    Err(anyhow!("Expected U254 nodes but got different type").into())
-                }
-            }
-            FieldType::U64 => {
-                if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U64, VecNodes>>() {
-                    let start = std::time::Instant::now();
-                    let result = calc_witness_typed(nodes, inputs, &cached.input_mapping, &cached.signals)?;
-                    let vec_witness: Vec<FieldElement<8>> = result
-                        .iter()
-                        .map(|a| TryInto::<[u8; 8]>::try_into(a.as_le_slice()).unwrap().into())
-                        .collect();
-                    println!("Witness typed 22222 calculation completed in {:?}", start.elapsed());
-                    Ok(wtns_from_witness2(vec_witness, nodes.prime()))
-                } else {
-                    Err(anyhow!("Expected U64 nodes but got different type").into())
-                }
-            }
-        }
-    }
-}
 
 /// Witness calculation result
 #[derive(Debug, Clone)]
@@ -178,31 +34,26 @@ pub fn calc_witness(
     let start = std::time::Instant::now();
     let (nodes, signals, input_mapping): (Box<dyn NodesInterface>, Vec<usize>, InputSignalsInfo) =
         deserialize_witnesscalc_graph_from_bytes(graph_data).unwrap();
-    println!("Graph loaded in 3 {:?}", start.elapsed());
+    println!("Graph loaded in {:?}", start.elapsed());
 
-    // let start = std::time::Instant::now();
+    let start = std::time::Instant::now();
     // let mut inputs_buffer = get_inputs_buffer(nodes.get_inputs_size());
     // populate_inputs(&inputs, &input_mapping, &mut inputs_buffer);
-    // println!("Inputs populated in {:?}", start.elapsed());
+    println!("Inputs populated in {:?}", start.elapsed());
 
     if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {
-        let start = std::time::Instant::now();
         let result = calc_witness_typed(nodes, inputs, &input_mapping, &signals)?;
         let vec_witness: Vec<FieldElement<32>> = result
             .iter()
             .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
             .collect();
-
-        println!("Witness typed calculation completed in {:?}", start.elapsed());
         Ok(wtns_from_witness2(vec_witness, nodes.prime()))
     } else if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U64, VecNodes>>() {
-        let start = std::time::Instant::now();
         let result = calc_witness_typed(nodes, inputs, &input_mapping, &signals)?;
         let vec_witness: Vec<FieldElement<8>> = result
             .iter()
             .map(|a| TryInto::<[u8; 8]>::try_into(a.as_le_slice()).unwrap().into())
             .collect();
-        println!("Witness typed 22222 calculation completed in {:?}", start.elapsed());
         Ok(wtns_from_witness2(vec_witness, nodes.prime()))
     } else {
         Err(anyhow!("Invalid nodes type").into())

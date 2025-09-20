@@ -1,4 +1,4 @@
-use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data, groth16_prove_from_circuit, try_load_and_set_backend_device};
+use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data, try_load_and_set_backend_device};
 use std::io::{self, BufRead, Write};
 
 enum ProofSystem {
@@ -302,18 +302,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 device 
             }) => {
                 println!("Calculating witness and generating proof...");
+                println!("Circuit: {}", circuit);
+                println!("Inputs: {}", inputs);
+                println!("ZKey: {}", zkey);
+                println!("Proof: {}", proof);
+                println!("Public: {}", public);
+                println!("Device: {}", device);
                 
                 // Step 0: Load CUDA backend early for full GPU acceleration
                 println!("Loading {} backend for full GPU acceleration...", device);
                 try_load_and_set_backend_device(&device);
                 println!("Backend loaded successfully!");
                 
-                // Step 1 & 2: Unified witness calculation and proof generation with centralized caching
+                // Step 1: Calculate witness in memory
+                let witness_result = match calc_witness_from_files(&circuit, &inputs) {
+                    Ok(result) => result,
+                    Err(e) => {
+                        eprintln!("Witness calculation failed: {}", e);
+                        println!("COMMAND_COMPLETED");
+                        continue;
+                    }
+                };
+                
+                println!("Witness calculation completed! Size: {} bytes", witness_result.witness_data.len());
+                
+                // Step 2: Prove directly from witness data in memory
                 match system {
                     ProofSystem::Groth16 => {
-                        match groth16_prove_from_circuit(
-                            &circuit,
-                            &inputs,
+                        match groth16_prove_from_witness_data(
+                            &witness_result.witness_data,
                             &zkey,
                             &proof,
                             &public,
@@ -321,12 +338,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             &mut cache_manager,
                         ) {
                             Ok(_) => {
-                                println!("Unified proof generation completed successfully!");
+                                println!("Proof generation completed successfully!");
                                 println!("Proof saved to: {}", proof);
                                 println!("Public inputs saved to: {}", public);
                             }
                             Err(e) => {
-                                eprintln!("Unified proof generation failed: {}", e);
+                                eprintln!("Proof generation failed: {}", e);
                             }
                         }
                     }

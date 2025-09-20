@@ -110,7 +110,6 @@ impl<'de> Deserialize<'de> for VerificationKey {
 #[derive(Default)]
 pub struct CacheManager {
     cache: HashMap<String, ZKeyCache>,
-    graph_cache: HashMap<String, Vec<u8>>, // Graph data caching
     last_key: String,
 }
 
@@ -316,18 +315,5 @@ impl CacheManager {
         };
 
         Ok(scalars)
-    }
-
-    // Graph data caching methods
-    pub fn contains_graph(&self, key: &str) -> bool {
-        self.graph_cache.contains_key(key)
-    }
-
-    pub fn get_graph_cache(&self, key: &str) -> Vec<u8> {
-        self.graph_cache.get(key).cloned().unwrap_or_default()
-    }
-
-    pub fn insert_graph_cache(&mut self, key: &str, data: Vec<u8>) {
-        self.graph_cache.insert(key.to_string(), data);
     }
 }

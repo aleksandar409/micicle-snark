@@ -25,7 +25,7 @@ pub mod proto {
 
 use cache::VerificationKey;
 pub use cache::{CacheManager, ZKeyCache};
-pub use witness_calc::{calc_witness, calc_witness_from_files, WitnessResult, calc_witness_with_global_cache};
+pub use witness_calc::{calc_witness, calc_witness_from_files, WitnessResult};
 use file_wrapper::FileWrapper;
 use icicle_bn254::curve::{CurveCfg, G2CurveCfg, ScalarField};
 use icicle_core::curve::{Affine, Projective};
@@ -146,71 +146,5 @@ pub fn groth16_prove_from_witness_data(
     std::fs::write(public, public_str)?;
 
     println!("Proof generation completed in {:?}", start.elapsed());
-    Ok(())
-}
-
-/// Unified function: Calculate witness and prove in one step with centralized caching
-pub fn groth16_prove_from_circuit(
-    circuit_file: &str,
-    inputs_file: &str,
-    zkey: &str,
-    proof: &str,
-    public: &str,
-    device: &str,
-    cache_manager: &mut CacheManager,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let start = Instant::now();
-    println!("Starting unified witness calculation and proof generation...");
-
-    // Step 1: Calculate witness with graph data caching
-    let witness_data = {
-        let graph_cache_key = format!("graph_{}", circuit_file);
-        
-        // Check if graph data is already cached
-        let graph_data = if cache_manager.contains_graph(&graph_cache_key) {
-            println!("Using cached graph data for: {}", circuit_file);
-            cache_manager.get_graph_cache(&graph_cache_key)
-        } else {
-            println!("Loading and caching graph data for: {}", circuit_file);
-            let graph_data = std::fs::read(circuit_file)?;
-            cache_manager.insert_graph_cache(&graph_cache_key, graph_data.clone());
-            graph_data
-        };
-
-        let inputs_json = std::fs::read_to_string(inputs_file)?;
-        println!("Inputs loaded in {:?}", start.elapsed());
-        
-        let witness_start = std::time::Instant::now();
-        let witness_data = calc_witness_with_global_cache(&inputs_json, &graph_data)?;
-        println!("Witness calculation completed in {:?}! Size: {} bytes", witness_start.elapsed(), witness_data.len());
-        
-        witness_data
-    };
-
-    // Step 2: Prove from witness data (with zkey caching)
-    let proof_start = std::time::Instant::now();
-    let zkey_cache_key = format!("zkey_{}_{}", zkey, device);
-
-    if !cache_manager.contains(&zkey_cache_key) {
-        println!("Computing zkey cache...");
-        let computed_cache = cache_manager.compute(zkey)?;
-        cache_manager.insert_cache(&zkey_cache_key, computed_cache);
-    }
-
-    let cache = cache_manager.get_cache(&zkey_cache_key);
-
-    let (proof_result, public_inputs) = groth16_prove_helper_from_data(
-        &witness_data,
-        cache,
-    )?;
-
-    let proof_str = serde_json::to_string(&proof_result)?;
-    let public_str = serde_json::to_string(&public_inputs)?;
-
-    std::fs::write(proof, proof_str)?;
-    std::fs::write(public, public_str)?;
-    println!("Proof generation completed in {:?}", proof_start.elapsed());
-
-    println!("Unified proof generation completed in {:?}", start.elapsed());
     Ok(())
 }
