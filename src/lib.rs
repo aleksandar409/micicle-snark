@@ -4,7 +4,7 @@ mod file_wrapper;
 mod icicle_helper;
 mod proof_helper;
 mod zkey;
-mod service;
+pub mod service;
 // Witness calculation modules (copied from circom-witnesscalc)
 mod field;
 mod graph;
