@@ -19,6 +19,7 @@ use std::{mem, slice};
 
 use crate::conversions::from_u8;
 use crate::file_wrapper::FileWrapper;
+use crate::graph::NodesInterface;
 use crate::zkey::ZKey;
 use crate::{F, G1, G2};
 
