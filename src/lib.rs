@@ -25,7 +25,7 @@ pub mod proto {
 
 use cache::VerificationKey;
 pub use cache::{CacheManager, ZKeyCache};
-pub use witness_calc::{calc_witness, calc_witness_from_files, WitnessResult};
+pub use witness_calc::{calc_witness, calc_witness_from_files, WitnessResult, calc_witness_with_global_cache};
 use file_wrapper::FileWrapper;
 use icicle_bn254::curve::{CurveCfg, G2CurveCfg, ScalarField};
 use icicle_core::curve::{Affine, Projective};
@@ -181,7 +181,7 @@ pub fn groth16_prove_from_circuit(
         println!("Inputs loaded in {:?}", start.elapsed());
         
         let witness_start = std::time::Instant::now();
-        let witness_data = calc_witness(&inputs_json, &graph_data)?;
+        let witness_data = calc_witness_with_global_cache(&inputs_json, &graph_data)?;
         println!("Witness calculation completed in {:?}! Size: {} bytes", witness_start.elapsed(), witness_data.len());
         
         witness_data

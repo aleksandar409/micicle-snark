@@ -3,6 +3,8 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::sync::Mutex;
+use std::sync::OnceLock;
 use anyhow::anyhow;
 use wtns_file::FieldElement;
 
@@ -12,6 +14,95 @@ use crate::field::{Field, FieldOperations, FieldOps, U254, U64};
 use crate::storage::proto_deserializer::deserialize_witnesscalc_graph_from_bytes;
 
 pub type InputSignalsInfo = HashMap<String, (usize, usize)>;
+
+/// Global cache for deserialized graph data
+#[derive(Debug)]
+struct GlobalGraphCache {
+    nodes: Box<dyn NodesInterface>,
+    signals: Vec<usize>,
+    input_mapping: InputSignalsInfo,
+    graph_data_hash: u64, // To detect if graph file changed
+}
+
+/// Global cache instance
+static GLOBAL_GRAPH_CACHE: OnceLock<Mutex<Option<GlobalGraphCache>>> = OnceLock::new();
+
+/// Get or load the global graph cache
+fn get_or_load_global_graph_cache(graph_data: &[u8]) -> Result<&'static Mutex<Option<GlobalGraphCache>>, Box<dyn std::error::Error>> {
+    let cache = GLOBAL_GRAPH_CACHE.get_or_init(|| Mutex::new(None));
+    
+    // Calculate a simple hash of the graph data to detect changes
+    let graph_data_hash = {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+        let mut hasher = DefaultHasher::new();
+        graph_data.hash(&mut hasher);
+        hasher.finish()
+    };
+    
+    let mut cache_guard = cache.lock().unwrap();
+    
+    // Check if we need to reload the cache
+    let should_reload = match cache_guard.as_ref() {
+        Some(cached) => cached.graph_data_hash != graph_data_hash,
+        None => true,
+    };
+    
+    if should_reload {
+        println!("Loading graph data into global cache...");
+        let start = std::time::Instant::now();
+        let (nodes, signals, input_mapping) = deserialize_witnesscalc_graph_from_bytes(graph_data)?;
+        println!("Graph loaded in {:?}", start.elapsed());
+        
+        *cache_guard = Some(GlobalGraphCache {
+            nodes,
+            signals,
+            input_mapping,
+            graph_data_hash,
+        });
+        println!("Global graph cache updated!");
+    } else {
+        println!("Using cached global graph data!");
+    }
+    
+    Ok(cache)
+}
+
+/// Calculate witness using global cache
+pub fn calc_witness_with_global_cache(
+    inputs: &str,
+    graph_data: &[u8],
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let cache = get_or_load_global_graph_cache(graph_data)?;
+    let cache_guard = cache.lock().unwrap();
+    let cached = cache_guard.as_ref().unwrap();
+    
+    let start = std::time::Instant::now();
+    println!("Inputs populated in {:?}", start.elapsed());
+
+    if let Some(nodes) = cached.nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {
+        let start = std::time::Instant::now();
+        let result = calc_witness_typed(nodes, inputs, &cached.input_mapping, &cached.signals)?;
+        let vec_witness: Vec<FieldElement<32>> = result
+            .iter()
+            .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
+            .collect();
+
+        println!("Witness typed calculation completed in {:?}", start.elapsed());
+        Ok(wtns_from_witness2(vec_witness, nodes.prime()))
+    } else if let Some(nodes) = cached.nodes.as_any().downcast_ref::<Nodes<U64, VecNodes>>() {
+        let start = std::time::Instant::now();
+        let result = calc_witness_typed(nodes, inputs, &cached.input_mapping, &cached.signals)?;
+        let vec_witness: Vec<FieldElement<8>> = result
+            .iter()
+            .map(|a| TryInto::<[u8; 8]>::try_into(a.as_le_slice()).unwrap().into())
+            .collect();
+        println!("Witness typed 22222 calculation completed in {:?}", start.elapsed());
+        Ok(wtns_from_witness2(vec_witness, nodes.prime()))
+    } else {
+        Err(anyhow!("Invalid nodes type").into())
+    }
+}
 
 /// Witness calculation result
 #[derive(Debug, Clone)]
