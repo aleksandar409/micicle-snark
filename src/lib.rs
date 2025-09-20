@@ -5,6 +5,7 @@ mod icicle_helper;
 mod proof_helper;
 mod zkey;
 pub mod service;
+pub mod config;
 // Witness calculation modules (copied from circom-witnesscalc)
 mod field;
 mod graph;

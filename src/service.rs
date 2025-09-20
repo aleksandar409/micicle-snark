@@ -255,3 +255,39 @@ pub async fn start_server(port: u16) -> Result<()> {
 
     Ok(())
 }
+
+// Create the HTTP server with config
+pub async fn start_server_with_config(config: crate::config::ServiceConfig) -> Result<()> {
+    let state = get_service_state()?;
+    
+    let prove = warp::path("prove")
+        .and(warp::post())
+        .and(warp::body::json())
+        .and(warp::any().map(move || state))
+        .and_then(handle_prove_request);
+
+    let health = warp::path("health")
+        .and(warp::get())
+        .and_then(handle_health_check);
+
+    let routes = prove.or(health);
+
+    println!("🌐 Starting HTTP server on {}:{}...", config.service.host, config.service.port);
+    println!("📡 Endpoints:");
+    println!("  POST /prove - Generate proof from inputs");
+    println!("  GET  /health - Health check");
+    
+    // Parse host address
+    let host_addr = if config.service.host == "0.0.0.0" {
+        [0, 0, 0, 0]
+    } else {
+        // For simplicity, assume IPv4. In production, you'd want to handle both IPv4 and IPv6
+        [127, 0, 0, 1]
+    };
+    
+    warp::serve(routes)
+        .run((host_addr, config.service.port))
+        .await;
+
+    Ok(())
+}

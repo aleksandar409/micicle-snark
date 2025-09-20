@@ -1,4 +1,4 @@
-use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data, try_load_and_set_backend_device, service};
+use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data, try_load_and_set_backend_device, service, config};
 use std::io::{self, BufRead, Write};
 
 enum ProofSystem {
@@ -35,11 +35,14 @@ enum Command {
         device: String,
     },
     Service {
-        circuit: String,
-        zkey: String,
-        device: String,
-        port: u16,
-    }
+        circuit: Option<String>,
+        zkey: Option<String>,
+        device: Option<String>,
+        port: Option<u16>,
+        host: Option<String>,
+        config_file: Option<String>,
+    },
+    GenerateConfig,
 }
 
 impl Command {
@@ -74,7 +77,10 @@ impl Command {
             --circuit <path>    Path to the circuit file (.bin)\n\
             --zkey <path>       Path to the zkey file\n\
             --device <device>   Set the computation device (default: CUDA)\n\
-            --port <port>       HTTP server port (default: 8080)\n\n\
+            --port <port>       HTTP server port (default: 8080)\n\
+            --host <host>       HTTP server host (default: 0.0.0.0)\n\
+            --config <path>     Path to config file (JSON)\n\
+            --generate-config   Generate example config file\n\n\
             --help              Show this message and exit"
         );
     }
@@ -218,31 +224,43 @@ impl Command {
                 })
             }
             "service" => {
-                let mut circuit = "circuit.bin".to_string();
-                let mut zkey = "circuit_final.zkey".to_string();
-                let mut device = "CUDA".to_string();
-                let mut port = 8080u16;
+                let mut circuit = None;
+                let mut zkey = None;
+                let mut device = None;
+                let mut port = None;
+                let mut host = None;
+                let mut config_file = None;
+                let mut generate_config = false;
 
                 while let Some(arg) = parts.next() {
                     match arg {
-                        "--circuit" => circuit = parts.next()?.to_string(),
-                        "--zkey" => zkey = parts.next()?.to_string(),
-                        "--device" => device = parts.next()?.to_string(),
+                        "--circuit" => circuit = Some(parts.next()?.to_string()),
+                        "--zkey" => zkey = Some(parts.next()?.to_string()),
+                        "--device" => device = Some(parts.next()?.to_string()),
                         "--port" => {
                             if let Some(val) = parts.next() {
-                                port = val.parse().ok()?;
+                                port = val.parse().ok();
                             }
                         }
+                        "--host" => host = Some(parts.next()?.to_string()),
+                        "--config" => config_file = Some(parts.next()?.to_string()),
+                        "--generate-config" => generate_config = true,
                         _ => Command::print_help(),
                     }
                 }
 
-                Some(Command::Service {
-                    circuit,
-                    zkey,
-                    device,
-                    port,
-                })
+                if generate_config {
+                    Some(Command::GenerateConfig)
+                } else {
+                    Some(Command::Service {
+                        circuit,
+                        zkey,
+                        device,
+                        port,
+                        host,
+                        config_file,
+                    })
+                }
             }
             _ => None,
         }
@@ -385,26 +403,59 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("Total time: {:?}", total_start.elapsed());
                 println!("COMMAND_COMPLETED");
             }
-            Some(Command::Service { circuit, zkey, device, port }) => {
+            Some(Command::Service { circuit, zkey, device, port, host, config_file }) => {
+                // Load configuration
+                let config_path = config_file.map(|f| std::path::PathBuf::from(f));
+                let overrides = config::ConfigOverrides::from_args(
+                    port,
+                    host,
+                    circuit.map(|c| std::path::PathBuf::from(c)),
+                    zkey.map(|z| std::path::PathBuf::from(z)),
+                    device,
+                );
+                
+                let config = match config::ServiceConfig::load(config_path, overrides) {
+                    Ok(cfg) => cfg,
+                    Err(e) => {
+                        eprintln!("❌ Failed to load config: {}", e);
+                        println!("COMMAND_COMPLETED");
+                        continue;
+                    }
+                };
+                
                 println!("🚀 Starting prove service...");
-                println!("Circuit: {}", circuit);
-                println!("ZKey: {}", zkey);
-                println!("Device: {}", device);
-                println!("Port: {}", port);
+                println!("Config: {:?}", config);
                 
                 // Initialize the service
-                match service::initialize_service(circuit, zkey, device).await {
+                match service::initialize_service(
+                    config.circuit.file.to_string_lossy().to_string(),
+                    config.zkey.file.to_string_lossy().to_string(),
+                    config.device.r#type.clone(),
+                ).await {
                     Ok(_) => {
                         println!("✅ Service initialized successfully!");
-                        println!("🌐 Starting HTTP server...");
+                        println!("🌐 Starting HTTP server on {}:{}...", config.service.host, config.service.port);
                         
                         // Start the HTTP server
-                        if let Err(e) = service::start_server(port).await {
+                        if let Err(e) = service::start_server_with_config(config).await {
                             eprintln!("❌ HTTP server failed: {}", e);
                         }
                     }
                     Err(e) => {
                         eprintln!("❌ Service initialization failed: {}", e);
+                    }
+                }
+                println!("COMMAND_COMPLETED");
+            }
+            Some(Command::GenerateConfig) => {
+                let config_path = std::path::PathBuf::from("icicle-snark-config.json");
+                match config::ServiceConfig::generate_example(&config_path) {
+                    Ok(_) => {
+                        println!("✅ Generated example config file: {:?}", config_path);
+                        println!("Edit the config file and run: service --config {:?}", config_path);
+                    }
+                    Err(e) => {
+                        eprintln!("❌ Failed to generate config file: {}", e);
                     }
                 }
                 println!("COMMAND_COMPLETED");
