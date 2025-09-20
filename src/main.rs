@@ -1,4 +1,4 @@
-use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data, try_load_and_set_backend_device, start_prove_service};
+use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data, try_load_and_set_backend_device};
 use std::io::{self, BufRead, Write};
 
 enum ProofSystem {
@@ -33,12 +33,6 @@ enum Command {
         proof: String,
         public: String,
         device: String,
-    },
-    Service {
-        circuit: String,
-        zkey: String,
-        device: String,
-        port: u16,
     }
 }
 
@@ -70,11 +64,6 @@ impl Command {
             --proof <path>      Path to the proof output file\n\
             --public <path>     Path to the public output file\n\
             --device <device>   Set the computation device (default: CUDA)\n\n\
-            service [OPTIONS]   Start HTTP service for fast proving\n\
-            --circuit <path>    Path to the circuit file (.bin)\n\
-            --zkey <path>       Path to the zkey file\n\
-            --device <device>   Set the computation device (default: CUDA)\n\
-            --port <port>       HTTP server port (default: 8080)\n\n\
             --help              Show this message and exit"
         );
     }
@@ -217,40 +206,12 @@ impl Command {
                     device,
                 })
             }
-            "service" => {
-                let mut circuit = "circuit.bin".to_string();
-                let mut zkey = "circuit_final.zkey".to_string();
-                let mut device = "CUDA".to_string();
-                let mut port = 8080u16;
-
-                while let Some(arg) = parts.next() {
-                    match arg {
-                        "--circuit" => circuit = parts.next()?.to_string(),
-                        "--zkey" => zkey = parts.next()?.to_string(),
-                        "--device" => device = parts.next()?.to_string(),
-                        "--port" => {
-                            if let Some(port_str) = parts.next() {
-                                port = port_str.parse().unwrap_or(8080);
-                            }
-                        }
-                        _ => Command::print_help(),
-                    }
-                }
-
-                Some(Command::Service {
-                    circuit,
-                    zkey,
-                    device,
-                    port,
-                })
-            }
             _ => None,
         }
     }
 }
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut input = String::new();
     let stdin = io::stdin();
     let mut handle = stdin.lock();
@@ -385,24 +346,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 eprintln!("Proof generation failed: {}", e);
                             }
                         }
-                    }
-                }
-                println!("COMMAND_COMPLETED");
-            }
-            Some(Command::Service { circuit, zkey, device, port }) => {
-                println!("Starting HTTP prove service...");
-                println!("Circuit: {}", circuit);
-                println!("ZKey: {}", zkey);
-                println!("Device: {}", device);
-                println!("Port: {}", port);
-                
-                // Start the service (this will block)
-                match start_prove_service(&circuit, &zkey, &device, port).await {
-                    Ok(_) => {
-                        println!("Service started successfully!");
-                    }
-                    Err(e) => {
-                        eprintln!("Failed to start service: {}", e);
                     }
                 }
                 println!("COMMAND_COMPLETED");

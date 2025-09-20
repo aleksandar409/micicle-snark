@@ -31,11 +31,6 @@ memmap2 = "0.9.5"
 tempfile = "3.19.1"
 byteorder = "1.4.3"
 rand = "0.8.5"
-# HTTP service dependencies
-tokio = { version = "1.0", features = ["full"] }
-warp = "0.3"
-tower = "0.4"
-tower-http = { version = "0.5", features = ["cors", "trace"] }
 
 [features]
 no-randomness=[]
