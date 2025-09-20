@@ -13,6 +13,7 @@ mod vm;
 mod vm2;
 mod parser;
 mod witness_calc;
+mod service;
 
 // Protocol buffer generated code
 pub mod proto {
@@ -26,6 +27,7 @@ pub mod proto {
 use cache::VerificationKey;
 pub use cache::{CacheManager, ZKeyCache};
 pub use witness_calc::{calc_witness, calc_witness_from_files, WitnessResult};
+pub use service::{start_prove_service, ProveService, ProveServer, ProveRequest, ProveResponse, ServiceStatus};
 use file_wrapper::FileWrapper;
 use icicle_bn254::curve::{CurveCfg, G2CurveCfg, ScalarField};
 use icicle_core::curve::{Affine, Projective};
