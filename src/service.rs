@@ -183,7 +183,34 @@ impl ProveServer {
             .and(warp::post())
             .and(warp::body::json())
             .and(warp::any().map(move || service.clone()))
-            .and_then(handle_prove_request);
+            .map(|request: ProveRequest, service: Arc<RwLock<ProveService>>| {
+                let service = service.clone();
+                async move {
+                    let service = service.read().await;
+                    match service.prove(&request.inputs).await {
+                        Ok((proof, public_inputs)) => {
+                            let response = ProveResponse {
+                                success: true,
+                                proof: Some(serde_json::to_string(&proof).unwrap_or_else(|_| "{}".to_string())),
+                                public_inputs: Some(serde_json::to_string(&public_inputs).unwrap_or_else(|_| "[]".to_string())),
+                                error: None,
+                                processing_time_ms: 0, // We could track this if needed
+                            };
+                            warp::reply::json(&response)
+                        }
+                        Err(e) => {
+                            let response = ProveResponse {
+                                success: false,
+                                proof: None,
+                                public_inputs: None,
+                                error: Some(format!("Proof generation failed: {}", e)),
+                                processing_time_ms: 0,
+                            };
+                            warp::reply::json(&response)
+                        }
+                    }
+                }
+            });
         
         // CORS configuration
         let cors = warp::cors()
@@ -209,25 +236,6 @@ impl ProveServer {
     }
 }
 
-/// Handle prove request
-async fn handle_prove_request(
-    request: ProveRequest,
-    service: Arc<RwLock<ProveService>>,
-) -> Result<impl warp::Reply, warp::Rejection> {
-    let service = service.read().await;
-    match service.prove(&request.inputs).await {
-        Ok(response) => Ok(warp::reply::json(&response)),
-        Err(e) => {
-            let error_response = ProveResponse {
-                proof: None,
-                public_inputs: None,
-                error: Some(format!("Proof generation failed: {}", e)),
-                processing_time_ms: 0,
-            };
-            Ok(warp::reply::json(&error_response))
-        }
-    }
-}
 
 /// Custom error type for warp
 #[derive(Debug)]
