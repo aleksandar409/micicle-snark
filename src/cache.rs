@@ -21,7 +21,6 @@ use crate::conversions::from_u8;
 use crate::file_wrapper::FileWrapper;
 use crate::zkey::ZKey;
 use crate::{F, G1, G2};
-use crate::witness_calc::InputSignalsInfo;
 
 const W: [&str; 30] = [
     "0x0000000000000000000000000000000000000000000000000000000000000001",
@@ -108,20 +107,10 @@ impl<'de> Deserialize<'de> for VerificationKey {
     }
 }
 
-/// Cached deserialized graph data
-pub struct DeserializedGraphCache {
-    pub signals: Vec<usize>,
-    pub input_mapping: InputSignalsInfo,
-    // We store the raw graph data to re-deserialize the nodes when needed
-    // since Box<dyn NodesInterface> can't be cloned
-    pub graph_data: Vec<u8>,
-}
-
 #[derive(Default)]
 pub struct CacheManager {
     cache: HashMap<String, ZKeyCache>,
-    graph_cache: HashMap<String, Vec<u8>>, // Raw graph data caching
-    deserialized_graph_cache: HashMap<String, DeserializedGraphCache>, // Deserialized graph data caching
+    graph_cache: HashMap<String, Vec<u8>>, // Graph data caching
     last_key: String,
 }
 
@@ -329,7 +318,7 @@ impl CacheManager {
         Ok(scalars)
     }
 
-    // Raw graph data caching methods
+    // Graph data caching methods
     pub fn contains_graph(&self, key: &str) -> bool {
         self.graph_cache.contains_key(key)
     }
@@ -340,18 +329,5 @@ impl CacheManager {
 
     pub fn insert_graph_cache(&mut self, key: &str, data: Vec<u8>) {
         self.graph_cache.insert(key.to_string(), data);
-    }
-
-    // Deserialized graph data caching methods
-    pub fn contains_deserialized_graph(&self, key: &str) -> bool {
-        self.deserialized_graph_cache.contains_key(key)
-    }
-
-    pub fn get_deserialized_graph_cache(&self, key: &str) -> Option<&DeserializedGraphCache> {
-        self.deserialized_graph_cache.get(key)
-    }
-
-    pub fn insert_deserialized_graph_cache(&mut self, key: &str, data: DeserializedGraphCache) {
-        self.deserialized_graph_cache.insert(key.to_string(), data);
     }
 }

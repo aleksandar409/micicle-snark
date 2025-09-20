@@ -60,39 +60,6 @@ pub fn calc_witness(
     }
 }
 
-/// Calculate witness with cached deserialized graph data
-pub fn calc_witness_with_cached_data(
-    inputs: &str,
-    signals: &[usize],
-    input_mapping: &InputSignalsInfo,
-    graph_data: &[u8],
-) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let start = std::time::Instant::now();
-    println!("Inputs populated in {:?}", start.elapsed());
-
-    // We still need to deserialize the nodes, but we have the signals and input_mapping cached
-    let (nodes, _, _): (Box<dyn NodesInterface>, Vec<usize>, InputSignalsInfo) =
-        deserialize_witnesscalc_graph_from_bytes(graph_data).unwrap();
-
-    if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {
-        let result = calc_witness_typed(nodes, inputs, input_mapping, signals)?;
-        let vec_witness: Vec<FieldElement<32>> = result
-            .iter()
-            .map(|a: &U254| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
-            .collect();
-        Ok(wtns_from_witness2(vec_witness, nodes.prime()))
-    } else if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U64, VecNodes>>() {
-        let result = calc_witness_typed(nodes, inputs, input_mapping, signals)?;
-        let vec_witness: Vec<FieldElement<8>> = result
-            .iter()
-            .map(|a: &U64| TryInto::<[u8; 8]>::try_into(a.as_le_slice()).unwrap().into())
-            .collect();
-        Ok(wtns_from_witness2(vec_witness, nodes.prime()))
-    } else {
-        Err(anyhow!("Invalid nodes type").into())
-    }
-}
-
 /// Typed witness calculation (copied from circom-witnesscalc)
 /// This is the exact same function as circom-witnesscalc/src/lib.rs:192
 fn calc_witness_typed<T: FieldOps, NS: NodesStorage>(
