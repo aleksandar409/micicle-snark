@@ -32,7 +32,7 @@ pub fn calc_witness(
     println!("Inputs loaded in {:?}", start.elapsed());
 
     let start = std::time::Instant::now();
-    let (nodes, signals, input_mapping): (Box<dyn NodesInterface>, Vec<usize>, InputSignalsInfo) =
+    let (nodes, signals, input_mapping): (Nodes<U254, VecNodes>, Vec<usize>, InputSignalsInfo) =
         deserialize_witnesscalc_graph_from_bytes(graph_data).unwrap();
     println!("Graph loaded in {:?}", start.elapsed());
 
@@ -41,23 +41,13 @@ pub fn calc_witness(
     // populate_inputs(&inputs, &input_mapping, &mut inputs_buffer);
     println!("Inputs populated in {:?}", start.elapsed());
 
-    if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {
-        let result = calc_witness_typed(nodes, inputs, &input_mapping, &signals)?;
-        let vec_witness: Vec<FieldElement<32>> = result
-            .iter()
-            .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
-            .collect();
-        Ok(wtns_from_witness2(vec_witness, nodes.prime()))
-    } else if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U64, VecNodes>>() {
-        let result = calc_witness_typed(nodes, inputs, &input_mapping, &signals)?;
-        let vec_witness: Vec<FieldElement<8>> = result
-            .iter()
-            .map(|a| TryInto::<[u8; 8]>::try_into(a.as_le_slice()).unwrap().into())
-            .collect();
-        Ok(wtns_from_witness2(vec_witness, nodes.prime()))
-    } else {
-        Err(anyhow!("Invalid nodes type").into())
-    }
+    // Since we only support U254 case, we can directly use the nodes
+    let result = calc_witness_typed(&nodes, inputs, &input_mapping, &signals)?;
+    let vec_witness: Vec<FieldElement<32>> = result
+        .iter()
+        .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
+        .collect();
+    Ok(wtns_from_witness2(vec_witness, nodes.prime()))
 }
 
 /// Typed witness calculation (copied from circom-witnesscalc)
