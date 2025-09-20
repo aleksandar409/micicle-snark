@@ -15,12 +15,12 @@ use crate::storage::proto_deserializer::deserialize_witnesscalc_graph_from_bytes
 
 pub type InputSignalsInfo = HashMap<String, (usize, usize)>;
 
-/// Global cache for deserialized graph data
+/// Global cache for graph data and metadata
 #[derive(Debug)]
 struct GlobalGraphCache {
-    nodes: Box<dyn NodesInterface>,
     signals: Vec<usize>,
     input_mapping: InputSignalsInfo,
+    graph_data: Vec<u8>,
     graph_data_hash: u64, // To detect if graph file changed
 }
 
@@ -51,13 +51,13 @@ fn get_or_load_global_graph_cache(graph_data: &[u8]) -> Result<&'static Mutex<Op
     if should_reload {
         println!("Loading graph data into global cache...");
         let start = std::time::Instant::now();
-        let (nodes, signals, input_mapping) = deserialize_witnesscalc_graph_from_bytes(graph_data)?;
+        let (_, signals, input_mapping) = deserialize_witnesscalc_graph_from_bytes(graph_data)?;
         println!("Graph loaded in {:?}", start.elapsed());
         
         *cache_guard = Some(GlobalGraphCache {
-            nodes,
             signals,
             input_mapping,
+            graph_data: graph_data.to_vec(),
             graph_data_hash,
         });
         println!("Global graph cache updated!");
@@ -77,10 +77,16 @@ pub fn calc_witness_with_global_cache(
     let cache_guard = cache.lock().unwrap();
     let cached = cache_guard.as_ref().unwrap();
     
+    // We still need to deserialize the nodes, but we have signals and input_mapping cached
+    let start = std::time::Instant::now();
+    let (nodes, _, _): (Box<dyn NodesInterface>, Vec<usize>, InputSignalsInfo) =
+        deserialize_witnesscalc_graph_from_bytes(&cached.graph_data).unwrap();
+    println!("Graph loaded in {:?}", start.elapsed());
+    
     let start = std::time::Instant::now();
     println!("Inputs populated in {:?}", start.elapsed());
 
-    if let Some(nodes) = cached.nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {
+    if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {
         let start = std::time::Instant::now();
         let result = calc_witness_typed(nodes, inputs, &cached.input_mapping, &cached.signals)?;
         let vec_witness: Vec<FieldElement<32>> = result
@@ -90,7 +96,7 @@ pub fn calc_witness_with_global_cache(
 
         println!("Witness typed calculation completed in {:?}", start.elapsed());
         Ok(wtns_from_witness2(vec_witness, nodes.prime()))
-    } else if let Some(nodes) = cached.nodes.as_any().downcast_ref::<Nodes<U64, VecNodes>>() {
+    } else if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U64, VecNodes>>() {
         let start = std::time::Instant::now();
         let result = calc_witness_typed(nodes, inputs, &cached.input_mapping, &cached.signals)?;
         let vec_witness: Vec<FieldElement<8>> = result
