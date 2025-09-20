@@ -9,7 +9,7 @@ use crate::storage::{read_message, WriteBackReader, WITNESSCALC_GRAPH_MAGIC};
 
 // Global cache for deserialized graph data (U254 case only)
 struct GraphCache {
-    nodes: Nodes<U254, VecNodes>,
+    nodes: Box<dyn NodesInterface>,
     witness_signals: Vec<usize>,
     input_signals: InputSignalsInfo,
     graph_bytes: Vec<u8>,
@@ -33,7 +33,7 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
                     println!("🚀 Using cached graph data - skipping 127ms deserialization!");
                     // Return the cached nodes directly - no deserialization needed!
                     return Ok((
-                        Box::new(cached_data.nodes.clone()) as Box<dyn NodesInterface>,
+                        cached_data.nodes.clone(),
                         cached_data.witness_signals.clone(),
                         cached_data.input_signals.clone(),
                     ));
@@ -129,16 +129,13 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
     // Cache the results for future calls
     let cache = GLOBAL_GRAPH_CACHE.get_or_init(|| Mutex::new(None));
     if let Ok(mut cached) = cache.lock() {
-        // Extract the concrete Nodes<U254, VecNodes> from the Box<dyn NodesInterface>
-        if let Some(nodes) = outer_nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {
-            *cached = Some(GraphCache {
-                nodes: nodes.clone(),
-                witness_signals: witness_signals.clone(),
-                input_signals: input_signals.clone(),
-                graph_bytes: bytes.to_vec(),
-            });
-            println!("💾 Cached graph data for future calls");
-        }
+        *cached = Some(GraphCache {
+            nodes: outer_nodes.clone(),
+            witness_signals: witness_signals.clone(),
+            input_signals: input_signals.clone(),
+            graph_bytes: bytes.to_vec(),
+        });
+        println!("💾 Cached graph data for future calls");
     }
     
     Ok((outer_nodes, witness_signals, input_signals))

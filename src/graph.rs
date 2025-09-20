@@ -503,6 +503,7 @@ impl NodesStorage for MMapNodes {
     }
 }
 
+#[derive(Clone)]
 pub struct VecNodes {
     nodes: Vec<Node>,
 }
@@ -550,6 +551,7 @@ impl NodesStorage for VecNodes {
     }
 }
 
+#[derive(Clone)]
 pub struct Nodes<T: FieldOps, NS: NodesStorage> {
     prime_str: String,
     // TODO maybe remove pub
