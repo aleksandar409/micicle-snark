@@ -4,6 +4,13 @@ use serde::{Deserialize, Serialize};
 use warp::Filter;
 use anyhow::Result;
 
+#[derive(Debug)]
+pub enum ServiceError {
+    NotInitialized,
+}
+
+impl warp::reject::Reject for ServiceError {}
+
 use crate::{
     calc_witness, groth16_prove_helper_from_data, try_load_and_set_backend_device,
     CacheManager, ZKeyCache, Nodes, VecNodes, InputSignalsInfo
@@ -80,7 +87,7 @@ impl ServiceState {
         // Load and cache ZKey data
         println!("Loading ZKey data...");
         let mut cache_manager = CacheManager::default();
-        self.zkey_cache = Some(cache_manager.compute(&self.zkey_file)?);
+        self.zkey_cache = Some(cache_manager.compute(&self.zkey_file).map_err(|e| anyhow::anyhow!("ZKey loading failed: {}", e))?);
         println!("✅ ZKey data loaded and cached!");
 
         println!("🎉 Service initialization completed successfully!");
@@ -92,7 +99,7 @@ impl ServiceState {
         
         // Calculate witness using cached graph data
         let witness_start = std::time::Instant::now();
-        let witness_data = calc_witness(inputs, &self.graph_data)?;
+        let witness_data = calc_witness(inputs, &self.graph_data).map_err(|e| anyhow::anyhow!("Witness calculation failed: {}", e))?;
         let witness_time = witness_start.elapsed().as_secs_f64() * 1000.0;
         
         // Generate proof using cached ZKey data
@@ -100,7 +107,7 @@ impl ServiceState {
         let (proof_result, public_inputs) = groth16_prove_helper_from_data(
             &witness_data,
             self.zkey_cache.as_ref().unwrap(),
-        )?;
+        ).map_err(|e| anyhow::anyhow!("Proof generation failed: {}", e))?;
         let proof_time = proof_start.elapsed().as_secs_f64() * 1000.0;
         
         let total_time = start.elapsed().as_secs_f64() * 1000.0;
@@ -136,20 +143,19 @@ pub async fn initialize_service(circuit_file: String, zkey_file: String, device:
 }
 
 // Get the service state
-fn get_service_state() -> Result<Arc<Mutex<Option<ServiceState>>>> {
+fn get_service_state() -> Result<&'static Mutex<Option<ServiceState>>> {
     SERVICE_STATE.get()
         .ok_or_else(|| anyhow::anyhow!("Service not initialized"))
-        .map(|s| Arc::new(s.clone()))
 }
 
 // HTTP handlers
 async fn handle_prove_request(
     request: ProveRequest,
-    state: Arc<Mutex<Option<ServiceState>>>,
+    state: &'static Mutex<Option<ServiceState>>,
 ) -> Result<impl warp::Reply, warp::Rejection> {
     let state_guard = state.lock().unwrap();
     let service_state = state_guard.as_ref()
-        .ok_or_else(|| anyhow::anyhow!("Service not initialized"))?;
+        .ok_or_else(|| warp::reject::custom(ServiceError::NotInitialized))?;
 
     match service_state.prove(&request.inputs).await {
         Ok(response) => Ok(warp::reply::json(&response)),
@@ -180,7 +186,7 @@ pub async fn start_server(port: u16) -> Result<()> {
     let prove = warp::path("prove")
         .and(warp::post())
         .and(warp::body::json())
-        .and(warp::any().map(move || state.clone()))
+        .and(warp::any().map(move || state))
         .and_then(handle_prove_request);
 
     let health = warp::path("health")
