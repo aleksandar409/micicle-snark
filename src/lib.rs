@@ -188,6 +188,7 @@ pub fn groth16_prove_from_circuit(
     };
 
     // Step 2: Prove from witness data (with zkey caching)
+    let proof_start = std::time::Instant::now();
     let zkey_cache_key = format!("zkey_{}_{}", zkey, device);
 
     if !cache_manager.contains(&zkey_cache_key) {
@@ -208,6 +209,7 @@ pub fn groth16_prove_from_circuit(
 
     std::fs::write(proof, proof_str)?;
     std::fs::write(public, public_str)?;
+    println!("Proof generation completed in {:?}", proof_start.elapsed());
 
     println!("Unified proof generation completed in {:?}", start.elapsed());
     Ok(())

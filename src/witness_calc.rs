@@ -36,24 +36,29 @@ pub fn calc_witness(
         deserialize_witnesscalc_graph_from_bytes(graph_data).unwrap();
     println!("Graph loaded in {:?}", start.elapsed());
 
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     // let mut inputs_buffer = get_inputs_buffer(nodes.get_inputs_size());
     // populate_inputs(&inputs, &input_mapping, &mut inputs_buffer);
-    println!("Inputs populated in {:?}", start.elapsed());
+    // println!("Inputs populated in {:?}", start.elapsed());
 
     if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {
+        let start = std::time::Instant::now();
         let result = calc_witness_typed(nodes, inputs, &input_mapping, &signals)?;
         let vec_witness: Vec<FieldElement<32>> = result
             .iter()
             .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
             .collect();
+
+        println!("Witness typed calculation completed in {:?}", start.elapsed());
         Ok(wtns_from_witness2(vec_witness, nodes.prime()))
     } else if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U64, VecNodes>>() {
+        let start = std::time::Instant::now();
         let result = calc_witness_typed(nodes, inputs, &input_mapping, &signals)?;
         let vec_witness: Vec<FieldElement<8>> = result
             .iter()
             .map(|a| TryInto::<[u8; 8]>::try_into(a.as_le_slice()).unwrap().into())
             .collect();
+        println!("Witness typed 22222 calculation completed in {:?}", start.elapsed());
         Ok(wtns_from_witness2(vec_witness, nodes.prime()))
     } else {
         Err(anyhow!("Invalid nodes type").into())

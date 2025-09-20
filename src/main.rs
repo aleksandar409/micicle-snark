@@ -302,12 +302,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 device 
             }) => {
                 println!("Calculating witness and generating proof...");
-                println!("Circuit: {}", circuit);
-                println!("Inputs: {}", inputs);
-                println!("ZKey: {}", zkey);
-                println!("Proof: {}", proof);
-                println!("Public: {}", public);
-                println!("Device: {}", device);
                 
                 // Step 0: Load CUDA backend early for full GPU acceleration
                 println!("Loading {} backend for full GPU acceleration...", device);
