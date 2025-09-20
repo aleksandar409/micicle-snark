@@ -70,7 +70,8 @@ impl ProveService {
         println!("🔑 Loading ZKey...");
         let start = std::time::Instant::now();
         let mut cache_manager = CacheManager::default();
-        let zkey_cache = cache_manager.compute(zkey_file)?;
+        let zkey_cache = cache_manager.compute(zkey_file)
+            .map_err(|e| anyhow::anyhow!("ZKey loading failed: {}", e))?;
         println!("✅ ZKey loaded in {:?}", start.elapsed());
         
         println!("🎉 ProveService initialized successfully!");
@@ -177,13 +178,16 @@ impl ProveServer {
                 }
             });
         
-        // Prove endpoint
+        // Prove endpoint - simplified approach
         let prove = warp::path("prove")
             .and(warp::post())
             .and(warp::body::json())
             .and(warp::any().map(move || service.clone()))
             .and_then(|request: ProveRequest, service: Arc<RwLock<ProveService>>| async move {
-                handle_prove_request(request, service).await
+                let service = service.read().await;
+                let response = service.prove(&request.inputs).await
+                    .map_err(|e| warp::reject::custom(ProveError::from(e)))?;
+                Ok::<_, warp::Rejection>(warp::reply::json(&response))
             });
         
         // CORS configuration
@@ -210,16 +214,6 @@ impl ProveServer {
     }
 }
 
-/// Handle prove request
-async fn handle_prove_request(
-    request: ProveRequest,
-    service: Arc<RwLock<ProveService>>,
-) -> Result<impl warp::Reply, warp::Rejection> {
-    let service = service.read().await;
-    let response = service.prove(&request.inputs).await
-        .map_err(|e| warp::reject::custom(ProveError::from(e)))?;
-    Ok(warp::reply::json(&response))
-}
 
 /// Custom error type for warp
 #[derive(Debug)]
