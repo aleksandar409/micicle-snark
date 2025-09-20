@@ -34,6 +34,14 @@ tempfile = "3.19.1"
 byteorder = "1.4.3"
 rand = "0.8.5"
 
+[[bin]]
+name = "icicle-snark"
+path = "src/main.rs"
+
+[[bin]]
+name = "icicle-snark-service"
+path = "src/service_bin.rs"
+
 [features]
 no-randomness=[]
 coset-gen=[]
