@@ -1,4 +1,4 @@
-use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data, try_load_and_set_backend_device};
+use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data, try_load_and_set_backend_device, service};
 use std::io::{self, BufRead, Write};
 
 enum ProofSystem {
@@ -33,6 +33,12 @@ enum Command {
         proof: String,
         public: String,
         device: String,
+    },
+    Service {
+        circuit: String,
+        zkey: String,
+        device: String,
+        port: u16,
     }
 }
 
@@ -64,6 +70,11 @@ impl Command {
             --proof <path>      Path to the proof output file\n\
             --public <path>     Path to the public output file\n\
             --device <device>   Set the computation device (default: CUDA)\n\n\
+            service [OPTIONS]   Start HTTP service for proof generation\n\
+            --circuit <path>    Path to the circuit file (.bin)\n\
+            --zkey <path>       Path to the zkey file\n\
+            --device <device>   Set the computation device (default: CUDA)\n\
+            --port <port>       HTTP server port (default: 8080)\n\n\
             --help              Show this message and exit"
         );
     }
@@ -206,12 +217,40 @@ impl Command {
                     device,
                 })
             }
+            "service" => {
+                let mut circuit = "circuit.bin".to_string();
+                let mut zkey = "circuit_final.zkey".to_string();
+                let mut device = "CUDA".to_string();
+                let mut port = 8080u16;
+
+                while let Some(arg) = parts.next() {
+                    match arg {
+                        "--circuit" => circuit = parts.next()?.to_string(),
+                        "--zkey" => zkey = parts.next()?.to_string(),
+                        "--device" => device = parts.next()?.to_string(),
+                        "--port" => {
+                            if let Some(val) = parts.next() {
+                                port = val.parse().ok()?;
+                            }
+                        }
+                        _ => Command::print_help(),
+                    }
+                }
+
+                Some(Command::Service {
+                    circuit,
+                    zkey,
+                    device,
+                    port,
+                })
+            }
             _ => None,
         }
     }
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut input = String::new();
     let stdin = io::stdin();
     let mut handle = stdin.lock();
@@ -344,6 +383,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 println!("Total time: {:?}", total_start.elapsed());
+                println!("COMMAND_COMPLETED");
+            }
+            Some(Command::Service { circuit, zkey, device, port }) => {
+                println!("🚀 Starting prove service...");
+                println!("Circuit: {}", circuit);
+                println!("ZKey: {}", zkey);
+                println!("Device: {}", device);
+                println!("Port: {}", port);
+                
+                // Initialize the service
+                match service::initialize_service(circuit, zkey, device).await {
+                    Ok(_) => {
+                        println!("✅ Service initialized successfully!");
+                        println!("🌐 Starting HTTP server...");
+                        
+                        // Start the HTTP server
+                        if let Err(e) = service::start_server(port).await {
+                            eprintln!("❌ HTTP server failed: {}", e);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("❌ Service initialization failed: {}", e);
+                    }
+                }
                 println!("COMMAND_COMPLETED");
             }
             None => Command::print_help(),
