@@ -1,4 +1,4 @@
-use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data};
+use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data, try_load_and_set_backend_device};
 use std::io::{self, BufRead, Write};
 
 enum ProofSystem {
@@ -308,6 +308,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("Proof: {}", proof);
                 println!("Public: {}", public);
                 println!("Device: {}", device);
+                
+                // Step 0: Load CUDA backend early for full GPU acceleration
+                println!("Loading {} backend for full GPU acceleration...", device);
+                try_load_and_set_backend_device(&device);
+                println!("Backend loaded successfully!");
                 
                 // Step 1: Calculate witness in memory
                 let witness_result = match calc_witness_from_files(&circuit, &inputs) {

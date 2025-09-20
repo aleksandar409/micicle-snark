@@ -54,7 +54,7 @@ pub type G2 = Affine<C2>;
 pub type ProjectiveG1 = Projective<C1>;
 pub type ProjectiveG2 = Projective<C2>;
 
-fn try_load_and_set_backend_device(device_type: &str) {
+pub fn try_load_and_set_backend_device(device_type: &str) {
     if device_type != "CPU" {
         icicle_runtime::runtime::load_backend_from_env_or_default().unwrap();
     }
@@ -123,7 +123,7 @@ pub fn groth16_prove_from_witness_data(
     cache_manager: &mut CacheManager,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let start = Instant::now();
-    try_load_and_set_backend_device(device);
+    // Backend already loaded by caller - no need to load again
 
     let cache_key = format!("{}_{}", zkey, device);
 
