@@ -316,5 +316,4 @@ impl CacheManager {
 
         Ok(scalars)
     }
-
 }

@@ -226,40 +226,6 @@ pub fn calc_witness_from_files(
     })
 }
 
-/// Calculate witness (simplified version without graph caching for now)
-pub fn calc_witness_simple(
-    inputs: &str,
-    graph_data: &[u8],
-) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let start = std::time::Instant::now();
-    println!("Inputs loaded in {:?}", start.elapsed());
-
-    let start = std::time::Instant::now();
-    let (nodes, signals, input_mapping) = deserialize_witnesscalc_graph_from_bytes(graph_data)?;
-    println!("Graph loaded in {:?}", start.elapsed());
-
-    let start = std::time::Instant::now();
-    println!("Inputs populated in {:?}", start.elapsed());
-
-    if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {
-        let result = calc_witness_typed(nodes, inputs, &input_mapping, &signals)?;
-        let vec_witness: Vec<FieldElement<32>> = result
-            .iter()
-            .map(|a: &U254| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
-            .collect();
-        Ok(wtns_from_witness2(vec_witness, nodes.prime()))
-    } else if let Some(nodes) = nodes.as_any().downcast_ref::<Nodes<U64, VecNodes>>() {
-        let result = calc_witness_typed(nodes, inputs, &input_mapping, &signals)?;
-        let vec_witness: Vec<FieldElement<8>> = result
-            .iter()
-            .map(|a: &U64| TryInto::<[u8; 8]>::try_into(a.as_le_slice()).unwrap().into())
-            .collect();
-        Ok(wtns_from_witness2(vec_witness, nodes.prime()))
-    } else {
-        Err(anyhow!("Invalid nodes type").into())
-    }
-}
-
 /// Save witness result to file
 pub fn save_witness_to_file(
     witness_result: &WitnessResult,
