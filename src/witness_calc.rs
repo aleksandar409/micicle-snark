@@ -117,12 +117,18 @@ fn calc_witness_typed<T: FieldOps, NS: NodesStorage>(
     nodes: &Nodes<T, NS>, inputs: &str, input_mapping: &InputSignalsInfo,
     signals: &[usize]) -> Result<Vec<T>, Box<dyn std::error::Error>> {
 
+    let start = std::time::Instant::now();
     let inputs = deserialize_inputs2(
         inputs.as_bytes(), &nodes.ff)?;
+    println!("Inputs deserialized in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
     let inputs = create_inputs(&inputs, input_mapping)?;
+    println!("Inputs created in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
     let result = evaluate(
         &nodes.ff, &nodes.nodes, &inputs, signals,
         &nodes.constants);
+    println!("Witness evaluated in {:?}", start.elapsed());
     Ok(result)
 }
 
