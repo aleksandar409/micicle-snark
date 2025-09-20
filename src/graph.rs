@@ -914,7 +914,7 @@ where Vec<T>: FromIterator<<F as FieldOperations>::Type>
 {
     // assert_valid(nodes);
 
-    let start = Instant::now();
+    // let start = Instant::now();
     // Evaluate the graph.
     let mut values = Vec::with_capacity(nodes.len());
     for i in 0..nodes.len() {
@@ -941,7 +941,7 @@ where Vec<T>: FromIterator<<F as FieldOperations>::Type>
     }
 
     let r = outputs.iter().map(|&i| values[i]).collect();
-    println!("generic typed graph calculated in {:?}", start.elapsed());
+    // println!("generic typed graph calculated in {:?}", start.elapsed());
     r
 }
 

@@ -141,7 +141,6 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
     Ok((outer_nodes, witness_signals, input_signals))
 }
 
-
 #[repr(u8)]
 #[derive(Debug)]
 enum WireType {

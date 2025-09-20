@@ -26,6 +26,7 @@ pub struct WitnessResult {
 pub fn calc_witness(
     inputs: &str,
     graph_data: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let total_start = std::time::Instant::now();
 
     let start = std::time::Instant::now();
     // let inputs = deserialize_inputs(inputs.as_bytes())?;
@@ -41,12 +42,15 @@ pub fn calc_witness(
     // populate_inputs(&inputs, &input_mapping, &mut inputs_buffer);
     println!("Inputs populated in {:?}", start.elapsed());
 
+    let start = std::time::Instant::now();
     // Since we only support U254 case, we can directly use the nodes
     let result = calc_witness_typed(&nodes, inputs, &input_mapping, &signals)?;
     let vec_witness: Vec<FieldElement<32>> = result
         .iter()
         .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
         .collect();
+    println!("Witness calculated in {:?}", start.elapsed());
+    println!("Total time: {:?}", total_start.elapsed());
     Ok(wtns_from_witness2(vec_witness, nodes.prime()))
 }
 
