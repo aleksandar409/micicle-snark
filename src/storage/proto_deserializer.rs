@@ -1,9 +1,21 @@
 use std::io::{Cursor, Error, ErrorKind};
 use std::time::Instant;
+use std::sync::{OnceLock, Mutex};
+use std::collections::HashMap;
 use crate::field::{FieldOperations, FieldOps, U254, U64};
 use crate::graph::{Node, Nodes, NodesInterface, NodesStorage, Operation, TresOperation, UnoOperation, VecNodes};
 use crate::witness_calc::InputSignalsInfo;
 use crate::storage::{read_message, WriteBackReader, WITNESSCALC_GRAPH_MAGIC};
+
+// Global cache for deserialized graph data (U254 case only)
+struct GraphCache {
+    nodes: Nodes<U254, VecNodes>,
+    witness_signals: Vec<usize>,
+    input_signals: InputSignalsInfo,
+    graph_bytes: Vec<u8>,
+}
+
+static GLOBAL_GRAPH_CACHE: OnceLock<Mutex<Option<GraphCache>>> = OnceLock::new();
 
 // deserialize_witnesscalc_graph_from_bytes is almost the same as
 // deserialize_witnesscalc_graph but with custom implemented protobuf parser
@@ -11,6 +23,24 @@ use crate::storage::{read_message, WriteBackReader, WITNESSCALC_GRAPH_MAGIC};
 pub fn deserialize_witnesscalc_graph_from_bytes(
     bytes: &[u8]
 ) -> std::io::Result<(Box<dyn NodesInterface>, Vec<usize>, InputSignalsInfo)> {
+
+    // Check if we have cached data
+    if let Some(cache) = GLOBAL_GRAPH_CACHE.get() {
+        if let Ok(cached) = cache.lock() {
+            if let Some(ref cached_data) = *cached {
+                // Check if this is the same graph data
+                if cached_data.graph_bytes == bytes {
+                    println!("🚀 Using cached graph data - skipping 127ms deserialization!");
+                    // Return the cached nodes directly - no deserialization needed!
+                    return Ok((
+                        Box::new(cached_data.nodes.clone()) as Box<dyn NodesInterface>,
+                        cached_data.witness_signals.clone(),
+                        cached_data.input_signals.clone(),
+                    ));
+                }
+            }
+        }
+    }
 
     let start = Instant::now();
     if bytes.len() < WITNESSCALC_GRAPH_MAGIC.len() {
@@ -60,44 +90,25 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
     println!("deserialize_witnesscalc_graph_from_bytes 2 ::: {:?}", start.elapsed());
 
     let start = Instant::now();
-    let outer_nodes: Box<dyn NodesInterface> = match prime.bit_len() {
-        64 => {
-            let start = Instant::now();
-            let prime = U64::from_le_bytes(
-                &<U254 as FieldOps>::to_le_bytes(&prime))
-                .unwrap();
-            let node_storage = VecNodes::new();
-            let mut nodes = Nodes::new(
-                prime, curve_name, node_storage);
-            for _ in 0..nodes_num {
-                let (msg_len, int_len) = decode_varint_u32(&bytes[idx..])?;
-                idx += int_len;
-                decode_node(&bytes[idx..idx+msg_len as usize], &mut nodes)?;
-                idx += msg_len as usize;
-            }
-            println!("deserialize_witnesscalc_graph_from_bytes 3.1 ::: {:?}", start.elapsed());
-            Box::new(nodes)
-        }
-        254 => {
-            let start = Instant::now();
-            let node_storage = VecNodes::new();
-            let mut nodes = Nodes::new(
-                prime, curve_name, node_storage);
-            for _ in 0..nodes_num {
-                let (msg_len, int_len) = decode_varint_u32(&bytes[idx..])?;
-                idx += int_len;
-                decode_node(&bytes[idx..idx+msg_len as usize], &mut nodes)?;
-                idx += msg_len as usize;
-            }
-            println!("deserialize_witnesscalc_graph_from_bytes 3.2 ::: {:?}", start.elapsed());
-            Box::new(nodes)
-        }
-        _ => {
-            return Err(Error::new(
-                ErrorKind::InvalidData,
-                format!("unknown prime {}", md.prime_str)));
-        }
-    };
+    // Only handle U254 case (64-bit case removed since you only use 254-bit)
+    if prime.bit_len() != 254 {
+        return Err(Error::new(
+            ErrorKind::InvalidData,
+            format!("Only 254-bit prime supported, got {} bits", prime.bit_len())));
+    }
+
+    let start = Instant::now();
+    let node_storage = VecNodes::new();
+    let mut nodes = Nodes::new(prime, curve_name, node_storage);
+    for _ in 0..nodes_num {
+        let (msg_len, int_len) = decode_varint_u32(&bytes[idx..])?;
+        idx += int_len;
+        decode_node(&bytes[idx..idx+msg_len as usize], &mut nodes)?;
+        idx += msg_len as usize;
+    }
+    println!("deserialize_witnesscalc_graph_from_bytes 3.2 ::: {:?}", start.elapsed());
+    
+    let outer_nodes: Box<dyn NodesInterface> = Box::new(nodes);
 
     println!("deserialize_witnesscalc_graph_from_bytes total 3 ::: {:?}", start.elapsed());
     let start = Instant::now();
@@ -114,8 +125,25 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
         .collect::<InputSignalsInfo>();
 
     println!("deserialize_witnesscalc_graph_from_bytes 5 ::: {:?}", start.elapsed());
+    
+    // Cache the results for future calls
+    let cache = GLOBAL_GRAPH_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(mut cached) = cache.lock() {
+        // Extract the concrete Nodes<U254, VecNodes> from the Box<dyn NodesInterface>
+        if let Some(nodes) = outer_nodes.as_any().downcast_ref::<Nodes<U254, VecNodes>>() {
+            *cached = Some(GraphCache {
+                nodes: nodes.clone(),
+                witness_signals: witness_signals.clone(),
+                input_signals: input_signals.clone(),
+                graph_bytes: bytes.to_vec(),
+            });
+            println!("💾 Cached graph data for future calls");
+        }
+    }
+    
     Ok((outer_nodes, witness_signals, input_signals))
 }
+
 
 #[repr(u8)]
 #[derive(Debug)]
