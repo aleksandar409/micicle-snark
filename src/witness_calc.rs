@@ -60,6 +60,7 @@ pub fn calc_witness(
     }
 }
 
+
 /// Typed witness calculation (copied from circom-witnesscalc)
 /// This is the exact same function as circom-witnesscalc/src/lib.rs:192
 fn calc_witness_typed<T: FieldOps, NS: NodesStorage>(

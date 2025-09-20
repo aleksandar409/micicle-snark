@@ -162,7 +162,7 @@ pub fn groth16_prove_from_circuit(
     let start = Instant::now();
     println!("Starting unified witness calculation and proof generation...");
 
-    // Step 1: Calculate witness with graph data caching
+    // Step 1: Calculate witness with graph data caching (raw bytes)
     let witness_data = {
         let graph_cache_key = format!("graph_{}", circuit_file);
         
