@@ -24,13 +24,22 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
     let nodes_num = u64::from_le_bytes(bytes[idx..idx+8].try_into().unwrap());
     idx += 8;
 
+    println!("deserialize_witnesscalc_graph_from_bytes 1.1 ::: {:?}", start.elapsed());
+    let start = Instant::now();
     let vm_ptr = u64::from_le_bytes(bytes[bytes.len() - 8..bytes.len()]
         .try_into().unwrap());
+    
+    println!("deserialize_witnesscalc_graph_from_bytes 1.2 ::: {:?}", start.elapsed());
+    let start = Instant::now();
     let r = Cursor::new(&bytes[vm_ptr as usize..]);
+    println!("deserialize_witnesscalc_graph_from_bytes 1.3 ::: {:?}", start.elapsed());
+    let start = Instant::now();
     let mut br = WriteBackReader::new(r);
+    println!("deserialize_witnesscalc_graph_from_bytes 1.4 ::: {:?}", start.elapsed());
+    let start = Instant::now();
     let md: crate::proto::GraphMetadata = read_message(&mut br)?;
 
-    println!("deserialize_witnesscalc_graph_from_bytes 1 ::: {:?}", start.elapsed());
+    println!("deserialize_witnesscalc_graph_from_bytes 1.5 ::: {:?}", start.elapsed());
     let start = Instant::now();
     let (prime, curve_name) = if md.prime.is_none() {
         (
