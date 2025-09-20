@@ -169,8 +169,13 @@ async fn handle_prove_request(
         (service_state.graph_data.clone(), service_state.zkey_cache.as_ref().unwrap().clone(), service_state.device.clone())
     };
     
-    // Ensure CUDA device is active for this thread
-    crate::try_load_and_set_backend_device(&device);
+    // Set the CUDA device for this thread (but don't reload the backend)
+    if device != "CPU" {
+        let device_obj = icicle_runtime::Device::new(&device, 0);
+        if let Err(e) = icicle_runtime::set_device(&device_obj) {
+            eprintln!("Warning: Failed to set CUDA device: {}", e);
+        }
+    }
 
     // Determine input source and get inputs
     let inputs = match (&request.inputs, &request.input_file) {
