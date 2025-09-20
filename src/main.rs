@@ -1,4 +1,4 @@
-use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data, try_load_and_set_backend_device};
+use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data, try_load_and_set_backend_device, calc_witness_with_cache};
 use std::io::{self, BufRead, Write};
 
 enum ProofSystem {
@@ -314,14 +314,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 try_load_and_set_backend_device(&device);
                 println!("Backend loaded successfully!");
                 
-                // Step 1: Calculate witness in memory
-                let witness_result = match calc_witness_from_files(&circuit, &inputs) {
-                    Ok(result) => result,
+                // Step 1: Calculate witness in memory with graph caching
+                let graph_data = match std::fs::read(&circuit) {
+                    Ok(data) => data,
+                    Err(e) => {
+                        eprintln!("Failed to read circuit file: {}", e);
+                        println!("COMMAND_COMPLETED");
+                        continue;
+                    }
+                };
+                
+                let inputs_json = match std::fs::read_to_string(&inputs) {
+                    Ok(data) => data,
+                    Err(e) => {
+                        eprintln!("Failed to read inputs file: {}", e);
+                        println!("COMMAND_COMPLETED");
+                        continue;
+                    }
+                };
+                
+                let witness_data = match calc_witness_with_cache(&inputs_json, &graph_data, &mut cache_manager) {
+                    Ok(data) => data,
                     Err(e) => {
                         eprintln!("Witness calculation failed: {}", e);
                         println!("COMMAND_COMPLETED");
                         continue;
                     }
+                };
+                
+                let witness_result = crate::witness_calc::WitnessResult {
+                    witness_data,
+                    public_signals: vec!["placeholder".to_string()],
+                    n_witness: 0,
                 };
                 
                 println!("Witness calculation completed! Size: {} bytes", witness_result.witness_data.len());
