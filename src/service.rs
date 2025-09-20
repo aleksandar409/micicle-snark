@@ -10,6 +10,8 @@ pub enum ServiceError {
     WitnessError(String),
     ProofError(String),
     SerializationError(String),
+    FileError(String),
+    ValidationError(String),
 }
 
 impl warp::reject::Reject for ServiceError {}
@@ -43,7 +45,8 @@ static SERVICE_STATE: OnceLock<Mutex<Option<ServiceState>>> = OnceLock::new();
 // HTTP Request/Response structures
 #[derive(Deserialize)]
 pub struct ProveRequest {
-    pub inputs: String, // JSON string of inputs
+    pub inputs: Option<String>, // JSON string of inputs
+    pub input_file: Option<String>, // Path to input file
 }
 
 #[derive(Serialize)]
@@ -166,9 +169,24 @@ async fn handle_prove_request(
         (service_state.graph_data.clone(), service_state.zkey_cache.as_ref().unwrap().clone())
     };
 
+    // Determine input source and get inputs
+    let inputs = match (&request.inputs, &request.input_file) {
+        (Some(inputs), None) => inputs.clone(),
+        (None, Some(input_file)) => {
+            std::fs::read_to_string(input_file)
+                .map_err(|e| warp::reject::custom(ServiceError::FileError(format!("Failed to read input file: {}", e))))?
+        },
+        (Some(_), Some(_)) => {
+            return Err(warp::reject::custom(ServiceError::ValidationError("Cannot specify both 'inputs' and 'input_file'".to_string())));
+        },
+        (None, None) => {
+            return Err(warp::reject::custom(ServiceError::ValidationError("Must specify either 'inputs' or 'input_file'".to_string())));
+        }
+    };
+
     // Calculate witness using cached graph data
     let witness_start = std::time::Instant::now();
-    let witness_data = calc_witness(&request.inputs, &graph_data)
+    let witness_data = calc_witness(&inputs, &graph_data)
         .map_err(|e| warp::reject::custom(ServiceError::WitnessError(e.to_string())))?;
     let witness_time = witness_start.elapsed().as_secs_f64() * 1000.0;
     
