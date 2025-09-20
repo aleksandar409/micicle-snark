@@ -178,36 +178,24 @@ impl ProveServer {
                 }
             });
         
-        // Prove endpoint - using a simpler approach
+        // Prove endpoint - using a much simpler approach
         let prove = warp::path("prove")
             .and(warp::post())
             .and(warp::body::json())
             .and(warp::any().map(move || service.clone()))
-            .map(|request: ProveRequest, service: Arc<RwLock<ProveService>>| {
-                let service = service.clone();
-                async move {
-                    let service = service.read().await;
-                    match service.prove(&request.inputs).await {
-                        Ok((proof, public_inputs)) => {
-                            let response = ProveResponse {
-                                success: true,
-                                proof: Some(serde_json::to_string(&proof).unwrap_or_else(|_| "{}".to_string())),
-                                public_inputs: Some(serde_json::to_string(&public_inputs).unwrap_or_else(|_| "[]".to_string())),
-                                error: None,
-                                processing_time_ms: 0, // We could track this if needed
-                            };
-                            warp::reply::json(&response)
-                        }
-                        Err(e) => {
-                            let response = ProveResponse {
-                                success: false,
-                                proof: None,
-                                public_inputs: None,
-                                error: Some(format!("Proof generation failed: {}", e)),
-                                processing_time_ms: 0,
-                            };
-                            warp::reply::json(&response)
-                        }
+            .and_then(|request: ProveRequest, service: Arc<RwLock<ProveService>>| async move {
+                let service = service.read().await;
+                match service.prove(&request.inputs).await {
+                    Ok(response) => Ok::<_, warp::Rejection>(warp::reply::json(&response)),
+                    Err(e) => {
+                        let error_response = ProveResponse {
+                            success: false,
+                            proof: None,
+                            public_inputs: None,
+                            error: Some(format!("Proof generation failed: {}", e)),
+                            processing_time_ms: 0,
+                        };
+                        Ok(warp::reply::json(&error_response))
                     }
                 }
             });
