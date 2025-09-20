@@ -25,7 +25,7 @@ pub mod proto {
 
 use cache::VerificationKey;
 pub use cache::{CacheManager, ZKeyCache};
-pub use witness_calc::{calc_witness, calc_witness_from_files, WitnessResult};
+pub use witness_calc::{calc_witness, calc_witness_from_files, WitnessResult, calc_witness_with_cached_data};
 use file_wrapper::FileWrapper;
 use icicle_bn254::curve::{CurveCfg, G2CurveCfg, ScalarField};
 use icicle_core::curve::{Affine, Projective};
@@ -162,26 +162,36 @@ pub fn groth16_prove_from_circuit(
     let start = Instant::now();
     println!("Starting unified witness calculation and proof generation...");
 
-    // Step 1: Calculate witness with graph data caching (raw bytes)
+    // Step 1: Calculate witness with deserialized graph data caching
     let witness_data = {
-        let graph_cache_key = format!("graph_{}", circuit_file);
+        let deserialized_graph_cache_key = format!("deserialized_graph_{}", circuit_file);
         
-        // Check if graph data is already cached
-        let graph_data = if cache_manager.contains_graph(&graph_cache_key) {
-            println!("Using cached graph data for: {}", circuit_file);
-            cache_manager.get_graph_cache(&graph_cache_key)
+        // Check if deserialized graph data is already cached
+        let (signals, input_mapping, graph_data) = if cache_manager.contains_deserialized_graph(&deserialized_graph_cache_key) {
+            println!("Using cached deserialized graph data for: {}", circuit_file);
+            let cached = cache_manager.get_deserialized_graph_cache(&deserialized_graph_cache_key).unwrap();
+            (cached.signals.clone(), cached.input_mapping.clone(), cached.graph_data.clone())
         } else {
-            println!("Loading and caching graph data for: {}", circuit_file);
+            println!("Loading and deserializing graph data for: {}", circuit_file);
             let graph_data = std::fs::read(circuit_file)?;
-            cache_manager.insert_graph_cache(&graph_cache_key, graph_data.clone());
-            graph_data
+            let (nodes, signals, input_mapping) = crate::storage::proto_deserializer::deserialize_witnesscalc_graph_from_bytes(&graph_data)?;
+            
+            // Cache the deserialized data
+            let deserialized_cache = crate::cache::DeserializedGraphCache {
+                signals: signals.clone(),
+                input_mapping: input_mapping.clone(),
+                graph_data: graph_data.clone(),
+            };
+            cache_manager.insert_deserialized_graph_cache(&deserialized_graph_cache_key, deserialized_cache);
+            
+            (signals, input_mapping, graph_data)
         };
 
         let inputs_json = std::fs::read_to_string(inputs_file)?;
         println!("Inputs loaded in {:?}", start.elapsed());
         
         let witness_start = std::time::Instant::now();
-        let witness_data = calc_witness(&inputs_json, &graph_data)?;
+        let witness_data = calc_witness_with_cached_data(&inputs_json, &signals, &input_mapping, &graph_data)?;
         println!("Witness calculation completed in {:?}! Size: {} bytes", witness_start.elapsed(), witness_data.len());
         
         witness_data
