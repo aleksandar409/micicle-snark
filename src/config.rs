@@ -4,9 +4,6 @@ use std::path::PathBuf;
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ServiceConfig {
     pub service: ServiceSettings,
-    pub circuit: CircuitSettings,
-    pub zkey: ZKeySettings,
-    pub device: DeviceSettings,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -37,15 +34,6 @@ impl Default for ServiceConfig {
                 port: 8080,
                 host: "0.0.0.0".to_string(),
             },
-            circuit: CircuitSettings {
-                file: PathBuf::from("./circuit.bin"),
-            },
-            zkey: ZKeySettings {
-                file: PathBuf::from("./circuit_final.zkey"),
-            },
-            device: DeviceSettings {
-                r#type: "CUDA".to_string(),
-            },
         }
     }
 }
@@ -72,15 +60,6 @@ impl ServiceConfig {
         if let Some(host) = overrides.host {
             config.service.host = host;
         }
-        if let Some(circuit_file) = overrides.circuit_file {
-            config.circuit.file = circuit_file;
-        }
-        if let Some(zkey_file) = overrides.zkey_file {
-            config.zkey.file = zkey_file;
-        }
-        if let Some(device_type) = overrides.device_type {
-            config.device.r#type = device_type;
-        }
 
         Ok(config)
     }
@@ -104,25 +83,16 @@ impl ServiceConfig {
 pub struct ConfigOverrides {
     pub port: Option<u16>,
     pub host: Option<String>,
-    pub circuit_file: Option<PathBuf>,
-    pub zkey_file: Option<PathBuf>,
-    pub device_type: Option<String>,
 }
 
 impl ConfigOverrides {
     pub fn from_args(
         port: Option<u16>,
         host: Option<String>,
-        circuit_file: Option<PathBuf>,
-        zkey_file: Option<PathBuf>,
-        device_type: Option<String>,
     ) -> Self {
         Self {
             port,
             host,
-            circuit_file,
-            zkey_file,
-            device_type,
         }
     }
 }

@@ -12,6 +12,7 @@ pub enum ServiceError {
     SerializationError(String),
     FileError(String),
     ValidationError(String),
+    ZKeyError(String),
 }
 
 impl warp::reject::Reject for ServiceError {}
@@ -23,21 +24,9 @@ use crate::{
 use crate::graph::{Nodes, VecNodes};
 use crate::witness_calc::InputSignalsInfo;
 
-// Global service state
+// Global service state (minimal - just for initialization)
 struct ServiceState {
-    // Cached circuit data
-    circuit_file: String,
-    graph_data: Vec<u8>,
-    nodes: Option<Nodes<crate::field::U254, VecNodes>>,
-    witness_signals: Option<Vec<usize>>,
-    input_mapping: Option<InputSignalsInfo>,
-    
-    // Cached ZKey data
-    zkey_file: String,
-    zkey_cache: Option<Arc<ZKeyCache>>,
-    
-    // Device configuration
-    device: String,
+    initialized: bool,
 }
 
 static SERVICE_STATE: OnceLock<Mutex<Option<ServiceState>>> = OnceLock::new();
@@ -47,6 +36,9 @@ static SERVICE_STATE: OnceLock<Mutex<Option<ServiceState>>> = OnceLock::new();
 pub struct ProveRequest {
     pub inputs: Option<String>, // JSON string of inputs
     pub input_file: Option<String>, // Path to input file
+    pub circuit_file: Option<String>, // Path to circuit file
+    pub zkey_file: Option<String>, // Path to zkey file
+    pub device: Option<String>, // Device type (CUDA/CPU)
 }
 
 #[derive(Serialize)]
@@ -66,82 +58,18 @@ pub struct TimingInfo {
 }
 
 impl ServiceState {
-    pub fn new(circuit_file: String, zkey_file: String, device: String) -> Self {
+    pub fn new() -> Self {
         Self {
-            circuit_file,
-            graph_data: Vec::new(),
-            nodes: None,
-            witness_signals: None,
-            input_mapping: None,
-            zkey_file,
-            zkey_cache: None,
-            device,
+            initialized: true,
         }
     }
 
-    pub async fn initialize(&mut self) -> Result<()> {
-        println!("🚀 Initializing prove service...");
-        
-        // Load CUDA backend
-        println!("Loading CUDA backend...");
-        try_load_and_set_backend_device(&self.device);
-        println!("✅ CUDA backend loaded successfully!");
 
-        // Load and cache circuit graph data
-        println!("Loading circuit graph data...");
-        self.graph_data = std::fs::read(&self.circuit_file)?;
-        println!("✅ Circuit graph data loaded: {} bytes", self.graph_data.len());
-
-        // Load and cache ZKey data
-        println!("Loading ZKey data...");
-        let mut cache_manager = CacheManager::default();
-        self.zkey_cache = Some(Arc::new(cache_manager.compute(&self.zkey_file).map_err(|e| anyhow::anyhow!("ZKey loading failed: {}", e))?));
-        println!("✅ ZKey data loaded and cached!");
-
-        println!("🎉 Service initialization completed successfully!");
-        Ok(())
-    }
-
-    pub async fn prove(&self, inputs: &str) -> Result<ProveResponse> {
-        let start = std::time::Instant::now();
-        
-        // Calculate witness using cached graph data
-        let witness_start = std::time::Instant::now();
-        let witness_data = calc_witness(inputs, &self.graph_data).map_err(|e| anyhow::anyhow!("Witness calculation failed: {}", e))?;
-        let witness_time = witness_start.elapsed().as_secs_f64() * 1000.0;
-        
-        // Generate proof using cached ZKey data
-        let proof_start = std::time::Instant::now();
-        let (proof_result, public_inputs) = groth16_prove_helper_from_data(
-            &witness_data,
-            self.zkey_cache.as_ref().unwrap(),
-        ).map_err(|e| anyhow::anyhow!("Proof generation failed: {}", e))?;
-        let proof_time = proof_start.elapsed().as_secs_f64() * 1000.0;
-        
-        let total_time = start.elapsed().as_secs_f64() * 1000.0;
-
-        // Convert proof to JSON format
-        let proof_json = serde_json::to_value(proof_result)?;
-        let public_inputs_json = serde_json::to_value(public_inputs)?;
-
-        Ok(ProveResponse {
-            success: true,
-            proof: Some(proof_json.as_array().unwrap().iter().map(|v| v.to_string()).collect()),
-            public_inputs: Some(public_inputs_json.as_array().unwrap().iter().map(|v| v.to_string()).collect()),
-            error: None,
-            timing: Some(TimingInfo {
-                witness_calculation_ms: witness_time,
-                proof_generation_ms: proof_time,
-                total_ms: total_time,
-            }),
-        })
-    }
 }
 
 // Initialize the service
-pub async fn initialize_service(circuit_file: String, zkey_file: String, device: String) -> Result<()> {
-    let mut state = ServiceState::new(circuit_file, zkey_file, device);
-    state.initialize().await?;
+pub async fn initialize_service() -> Result<()> {
+    let state = ServiceState::new();
     
     let global_state = SERVICE_STATE.get_or_init(|| Mutex::new(None));
     let mut state_guard = global_state.lock().unwrap();
@@ -161,21 +89,21 @@ async fn handle_prove_request(
     request: ProveRequest,
     state: &'static Mutex<Option<ServiceState>>,
 ) -> Result<impl warp::Reply, warp::Rejection> {
-    // Get the service state without holding the lock across await
-    let (graph_data, zkey_cache, device) = {
+    // Check if service is initialized
+    {
         let state_guard = state.lock().unwrap();
-        let service_state = state_guard.as_ref()
-            .ok_or_else(|| warp::reject::custom(ServiceError::NotInitialized))?;
-        (service_state.graph_data.clone(), service_state.zkey_cache.as_ref().unwrap().clone(), service_state.device.clone())
-    };
-    
-    // Set the CUDA device for this thread (but don't reload the backend)
-    if device != "CPU" {
-        let device_obj = icicle_runtime::Device::new(&device, 0);
-        if let Err(e) = icicle_runtime::set_device(&device_obj) {
-            eprintln!("Warning: Failed to set CUDA device: {}", e);
+        if state_guard.is_none() {
+            return Err(warp::reject::custom(ServiceError::NotInitialized));
         }
     }
+    
+    // Get file paths and device from request with defaults
+    let circuit_file = request.circuit_file.unwrap_or_else(|| "./circuit.bin".to_string());
+    let zkey_file = request.zkey_file.unwrap_or_else(|| "./circuit_final.zkey".to_string());
+    let device = request.device.unwrap_or_else(|| "CUDA".to_string());
+    
+    // Load CUDA backend and set device
+    crate::try_load_and_set_backend_device(&device);
 
     // Determine input source and get inputs
     let inputs = match (&request.inputs, &request.input_file) {
@@ -192,13 +120,22 @@ async fn handle_prove_request(
         }
     };
 
-    // Calculate witness using cached graph data
+    // Load circuit graph data on-demand
+    let graph_data = std::fs::read(&circuit_file)
+        .map_err(|e| warp::reject::custom(ServiceError::FileError(format!("Failed to read circuit file: {}", e))))?;
+    
+    // Calculate witness using graph data
     let witness_start = std::time::Instant::now();
     let witness_data = calc_witness(&inputs, &graph_data)
         .map_err(|e| warp::reject::custom(ServiceError::WitnessError(e.to_string())))?;
     let witness_time = witness_start.elapsed().as_secs_f64() * 1000.0;
     
-    // Generate proof using cached ZKey data
+    // Load ZKey data on-demand
+    let mut cache_manager = CacheManager::default();
+    let zkey_cache = cache_manager.compute(&zkey_file)
+        .map_err(|e| warp::reject::custom(ServiceError::ZKeyError(format!("ZKey loading failed: {}", e))))?;
+    
+    // Generate proof using ZKey data
     let proof_start = std::time::Instant::now();
     let (proof_result, public_inputs) = groth16_prove_helper_from_data(
         &witness_data,

@@ -11,9 +11,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let mut circuit = None;
-    let mut zkey = None;
-    let mut device = None;
     let mut port = None;
     let mut host = None;
     let mut config_file = None;
@@ -22,33 +19,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut i = 1; // Skip program name
     while i < args.len() {
         match args[i].as_str() {
-            "--circuit" => {
-                if i + 1 < args.len() {
-                    circuit = Some(args[i + 1].clone());
-                    i += 2;
-                } else {
-                    eprintln!("Error: --circuit requires a value");
-                    return Ok(());
-                }
-            }
-            "--zkey" => {
-                if i + 1 < args.len() {
-                    zkey = Some(args[i + 1].clone());
-                    i += 2;
-                } else {
-                    eprintln!("Error: --zkey requires a value");
-                    return Ok(());
-                }
-            }
-            "--device" => {
-                if i + 1 < args.len() {
-                    device = Some(args[i + 1].clone());
-                    i += 2;
-                } else {
-                    eprintln!("Error: --device requires a value");
-                    return Ok(());
-                }
-            }
             "--port" => {
                 if i + 1 < args.len() {
                     port = args[i + 1].parse().ok();
@@ -108,13 +78,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Load configuration
     let config_path = config_file.map(|f| PathBuf::from(f));
-    let overrides = config::ConfigOverrides::from_args(
-        port,
-        host,
-        circuit.map(|c| PathBuf::from(c)),
-        zkey.map(|z| PathBuf::from(z)),
-        device,
-    );
+    let overrides = config::ConfigOverrides::from_args(port, host);
     
     let config = match config::ServiceConfig::load(config_path, overrides) {
         Ok(cfg) => cfg,
@@ -128,11 +92,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Config: {:?}", config);
     
     // Initialize the service
-    match service::initialize_service(
-        config.circuit.file.to_string_lossy().to_string(),
-        config.zkey.file.to_string_lossy().to_string(),
-        config.device.r#type.clone(),
-    ).await {
+    match service::initialize_service().await {
         Ok(_) => {
             println!("✅ Service initialized successfully!");
             println!("🌐 Starting HTTP server on {}:{}...", config.service.host, config.service.port);
@@ -157,9 +117,6 @@ USAGE:
     icicle-snark-service [OPTIONS]
 
 OPTIONS:
-    --circuit <path>       Path to the circuit file (.bin)
-    --zkey <path>          Path to the zkey file
-    --device <device>      Set the computation device (default: CUDA)
     --port <port>          HTTP server port (default: 8080)
     --host <host>          HTTP server host (default: 0.0.0.0)
     --config <path>        Path to config file (JSON)
@@ -167,13 +124,20 @@ OPTIONS:
     --help                 Show this message and exit
 
 EXAMPLES:
-    # Start service with config file
-    icicle-snark-service --config icicle-snark-config.json
+    # Start service with config file (only port required)
+    icicle-snark-service --config simple-config.json
     
     # Start service with command line arguments
-    icicle-snark-service --circuit ./my_graph.bin --zkey ./circuit.zkey --port 8080
+    icicle-snark-service --port 8109 --host 127.0.0.1
     
     # Generate example config
     icicle-snark-service --generate-config
+
+NOTE:
+    Circuit file, zkey file, and device are specified in each HTTP request.
+    Default values are used if not provided in the request:
+    - circuit_file: './circuit.bin'
+    - zkey_file: './circuit_final.zkey'
+    - device: 'CUDA'
 ");
 }
