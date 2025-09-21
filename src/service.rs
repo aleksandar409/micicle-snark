@@ -100,7 +100,7 @@ async fn handle_prove_request(
     let device = request.device.unwrap_or_else(|| "CUDA".to_string());
     
     // Load CUDA backend and set device
-    icicle_snark::try_load_and_set_backend_device(&device);
+    crate::try_load_and_set_backend_device(&device);
 
     // Determine input source and get inputs
     let inputs = match (&request.inputs, &request.input_file) {
