@@ -21,8 +21,18 @@ use crate::{
     CacheManager
 };
 
-// Global service state (minimal - just for initialization)
-struct ServiceState {}
+// Global service state with cache manager
+struct ServiceState {
+    cache_manager: CacheManager,
+}
+
+impl ServiceState {
+    fn new() -> Self {
+        Self {
+            cache_manager: CacheManager::default(),
+        }
+    }
+}
 
 static SERVICE_STATE: OnceLock<Mutex<Option<ServiceState>>> = OnceLock::new();
 
@@ -130,14 +140,38 @@ async fn handle_prove_request(
     println!("Witness calculation took: {:?}", witness_time);
     // Step 2: Prove directly from witness data in memory
     let proof_start = std::time::Instant::now();
-    let mut cache_manager = CacheManager::default();
+    
+    // Get the global cache manager
+    let global_state = match get_service_state() {
+        Ok(state) => state,
+        Err(e) => {
+            let response = ProveResponse {
+                success: false,
+                error: Some(format!("Service state error: {}", e)),
+            };
+            return warp::reply::json(&response);
+        }
+    };
+    
+    let mut state_guard = global_state.lock().unwrap();
+    let service_state = match state_guard.as_mut() {
+        Some(state) => state,
+        None => {
+            let response = ProveResponse {
+                success: false,
+                error: Some("Service not initialized".to_string()),
+            };
+            return warp::reply::json(&response);
+        }
+    };
+    
     match crate::groth16_prove_from_witness_data(
         &witness_result.witness_data,
         &zkey_file,
         &proof_output,  // Custom proof output file
         &public_output, // Custom public output file
         &device,
-        &mut cache_manager,
+        &mut service_state.cache_manager,
     ) {
         Ok(_) => {
             let response = ProveResponse {
