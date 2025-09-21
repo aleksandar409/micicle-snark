@@ -38,10 +38,7 @@ pub struct ProveRequest {
 #[derive(Serialize)]
 pub struct ProveResponse {
     pub success: bool,
-    pub proof: Option<Vec<String>>,
-    pub public_inputs: Option<Vec<String>>,
     pub error: Option<String>,
-    pub timing: Option<TimingInfo>,
 }
 
 #[derive(Serialize)]
@@ -80,12 +77,16 @@ fn get_service_state() -> Result<&'static Mutex<Option<ServiceState>>> {
 async fn handle_prove_request(
     request: ProveRequest,
     state: &'static Mutex<Option<ServiceState>>,
-) -> Result<impl warp::Reply, warp::Rejection> {
+) -> impl warp::Reply {
     // Check if service is initialized
     {
         let state_guard = state.lock().unwrap();
         if state_guard.is_none() {
-            return Err(warp::reject::custom(ServiceError::NotInitialized));
+            let response = ProveResponse {
+                success: false,
+                error: Some("Service not initialized".to_string()),
+            };
+            return warp::reply::json(&response);
         }
     }
     
@@ -104,7 +105,11 @@ async fn handle_prove_request(
     let witness_result = match crate::calc_witness_from_files(&circuit_file, &request.input_file) {
         Ok(result) => result,
         Err(e) => {
-            return Err(warp::reject::custom(ServiceError::WitnessError(format!("Witness calculation failed: {}", e))));
+            let response = ProveResponse {
+                success: false,
+                error: Some(format!("Witness calculation failed: {}", e)),
+            };
+            return warp::reply::json(&response);
         }
     };
     let witness_time = witness_start.elapsed().as_secs_f64() * 1000.0;
@@ -134,28 +139,19 @@ async fn handle_prove_request(
             let proof_time = proof_start.elapsed().as_secs_f64() * 1000.0;
             let total_time = total_start.elapsed().as_secs_f64() * 1000.0;
 
-            // Parse JSON content
-            let proof_json: serde_json::Value = serde_json::from_str(&proof_content)
-                .map_err(|e| warp::reject::custom(ServiceError::SerializationError(format!("Failed to parse proof JSON: {}", e))))?;
-            let public_inputs_json: serde_json::Value = serde_json::from_str(&public_content)
-                .map_err(|e| warp::reject::custom(ServiceError::SerializationError(format!("Failed to parse public JSON: {}", e))))?;
-
             let response = ProveResponse {
                 success: true,
-                proof: Some(proof_json.as_array().unwrap().iter().map(|v| v.to_string()).collect()),
-                public_inputs: Some(public_inputs_json.as_array().unwrap().iter().map(|v| v.to_string()).collect()),
                 error: None,
-                timing: Some(TimingInfo {
-                    witness_calculation_ms: witness_time,
-                    proof_generation_ms: proof_time,
-                    total_ms: total_time,
-                }),
             };
 
-            Ok(warp::reply::json(&response))
+            warp::reply::json(&response)
         }
         Err(e) => {
-            return Err(warp::reject::custom(ServiceError::ProofError(format!("Proof generation failed: {}", e))));
+            let response = ProveResponse {
+                success: false,
+                error: Some(format!("Proof generation failed: {}", e)),
+            };
+            return warp::reply::json(&response);
         }
     }
 }
@@ -175,7 +171,9 @@ pub async fn start_server(port: u16) -> Result<()> {
         .and(warp::post())
         .and(warp::body::json())
         .and(warp::any().map(move || state))
-        .and_then(handle_prove_request);
+        .map(|request, state| {
+            async move { handle_prove_request(request, state).await }
+        });
 
     let health = warp::path("health")
         .and(warp::get())
@@ -203,7 +201,9 @@ pub async fn start_server_with_config(config: crate::config::ServiceConfig) -> R
         .and(warp::post())
         .and(warp::body::json())
         .and(warp::any().map(move || state))
-        .and_then(handle_prove_request);
+        .map(|request, state| {
+            async move { handle_prove_request(request, state).await }
+        });
 
     let health = warp::path("health")
         .and(warp::get())
