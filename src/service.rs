@@ -100,7 +100,7 @@ async fn handle_prove_request(
     }
     let total_start = std::time::Instant::now();
 
-    let start = Instant::now();
+    let start = std::time::Instant::now();
     // Get file paths and device from request with defaults
     let circuit_file = request.circuit_file.unwrap_or_else(|| "./circuit.bin".to_string());
     let zkey_file = request.zkey_file.unwrap_or_else(|| "./circuit_final.zkey".to_string());
