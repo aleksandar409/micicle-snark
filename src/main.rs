@@ -257,7 +257,8 @@ async fn run_command_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::E
     let mut cache_manager = CacheManager::default();
     
     // Parse the command from arguments
-    let command = Command::from_args(&args[1..]);
+    let command_str = args[1..].join(" ");
+    let command = Command::parse_command(&command_str);
     
     match command {
         Some(Command::Prove { system, witness, zkey, proof, public, device }) => {
@@ -275,12 +276,8 @@ async fn run_command_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::E
             println!("Verifying proof...");
             match system {
                 ProofSystem::Groth16 => {
-                    let is_valid = groth16_verify(&proof, &public, &vk, &mut cache_manager)?;
-                    if is_valid {
-                        println!("Proof is valid!");
-                    } else {
-                        println!("Proof is invalid!");
-                    }
+                    groth16_verify(&proof, &public, &vk)?;
+                    println!("Proof verification completed!");
                 }
             }
         }
@@ -350,9 +347,8 @@ async fn run_command_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::E
         }
         Some(Command::GenerateConfig) => {
             // Generate config file
-            let config = config::ServiceConfig::generate_example();
-            let config_json = serde_json::to_string_pretty(&config)?;
-            std::fs::write("icicle-snark-config.json", config_json)?;
+            let config_path = std::path::PathBuf::from("icicle-snark-config.json");
+            config::ServiceConfig::generate_example(&config_path)?;
             println!("Example config file generated: icicle-snark-config.json");
         }
         None => {
