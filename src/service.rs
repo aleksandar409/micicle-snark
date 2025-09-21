@@ -33,6 +33,8 @@ pub struct ProveRequest {
     pub circuit_file: Option<String>, // Path to circuit file
     pub zkey_file: Option<String>, // Path to zkey file
     pub device: Option<String>, // Device type (CUDA/CPU)
+    pub proof_output: Option<String>, // Path to save proof file (optional)
+    pub public_output: Option<String>, // Path to save public file (optional)
 }
 
 #[derive(Serialize)]
@@ -101,6 +103,8 @@ async fn handle_prove_request(
     let circuit_file = request.circuit_file.unwrap_or_else(|| "./circuit.bin".to_string());
     let zkey_file = request.zkey_file.unwrap_or_else(|| "./circuit_final.zkey".to_string());
     let device = request.device.unwrap_or_else(|| "CUDA".to_string());
+    let proof_output = request.proof_output.unwrap_or_else(|| "proof.json".to_string());
+    let public_output = request.public_output.unwrap_or_else(|| "public.json".to_string());
     
     let total_start = std::time::Instant::now();
     
@@ -127,37 +131,33 @@ async fn handle_prove_request(
     match crate::groth16_prove_from_witness_data(
         &witness_result.witness_data,
         &zkey_file,
-        "temp_proof.json",  // Temporary proof file
-        "temp_public.json", // Temporary public file
+        &proof_output,  // Custom proof output file
+        &public_output, // Custom public output file
         &device,
         &mut cache_manager,
     ) {
         Ok(_) => {
             // Read the generated proof and public files
-            let proof_content = match std::fs::read_to_string("temp_proof.json") {
+            let proof_content = match std::fs::read_to_string(&proof_output) {
                 Ok(content) => content,
                 Err(e) => {
                     let response = ProveResponse {
                         success: false,
-                        error: Some(format!("Failed to read proof file: {}", e)),
+                        error: Some(format!("Failed to read proof file '{}': {}", proof_output, e)),
                     };
                     return warp::reply::json(&response);
                 }
             };
-            let public_content = match std::fs::read_to_string("temp_public.json") {
+            let public_content = match std::fs::read_to_string(&public_output) {
                 Ok(content) => content,
                 Err(e) => {
                     let response = ProveResponse {
                         success: false,
-                        error: Some(format!("Failed to read public file: {}", e)),
+                        error: Some(format!("Failed to read public file '{}': {}", public_output, e)),
                     };
                     return warp::reply::json(&response);
                 }
             };
-            
-            // Clean up temporary files
-            let _ = std::fs::remove_file("temp_proof.json");
-            let _ = std::fs::remove_file("temp_public.json");
             
             let proof_time = proof_start.elapsed().as_secs_f64() * 1000.0;
             let total_time = total_start.elapsed().as_secs_f64() * 1000.0;
