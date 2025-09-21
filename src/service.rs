@@ -74,6 +74,13 @@ fn get_service_state() -> Result<&'static Mutex<Option<ServiceState>>> {
 }
 
 // HTTP handlers
+async fn handle_prove_request_async(
+    request: ProveRequest,
+    state: &'static Mutex<Option<ServiceState>>,
+) -> Result<impl warp::Reply, warp::Rejection> {
+    Ok(handle_prove_request(request, state).await)
+}
+
 async fn handle_prove_request(
     request: ProveRequest,
     state: &'static Mutex<Option<ServiceState>>,
@@ -127,10 +134,26 @@ async fn handle_prove_request(
     ) {
         Ok(_) => {
             // Read the generated proof and public files
-            let proof_content = std::fs::read_to_string("temp_proof.json")
-                .map_err(|e| warp::reject::custom(ServiceError::FileError(format!("Failed to read proof file: {}", e))))?;
-            let public_content = std::fs::read_to_string("temp_public.json")
-                .map_err(|e| warp::reject::custom(ServiceError::FileError(format!("Failed to read public file: {}", e))))?;
+            let proof_content = match std::fs::read_to_string("temp_proof.json") {
+                Ok(content) => content,
+                Err(e) => {
+                    let response = ProveResponse {
+                        success: false,
+                        error: Some(format!("Failed to read proof file: {}", e)),
+                    };
+                    return warp::reply::json(&response);
+                }
+            };
+            let public_content = match std::fs::read_to_string("temp_public.json") {
+                Ok(content) => content,
+                Err(e) => {
+                    let response = ProveResponse {
+                        success: false,
+                        error: Some(format!("Failed to read public file: {}", e)),
+                    };
+                    return warp::reply::json(&response);
+                }
+            };
             
             // Clean up temporary files
             let _ = std::fs::remove_file("temp_proof.json");
@@ -171,9 +194,7 @@ pub async fn start_server(port: u16) -> Result<()> {
         .and(warp::post())
         .and(warp::body::json())
         .and(warp::any().map(move || state))
-        .map(|request, state| {
-            async move { handle_prove_request(request, state).await }
-        });
+        .and_then(handle_prove_request_async);
 
     let health = warp::path("health")
         .and(warp::get())
@@ -201,9 +222,7 @@ pub async fn start_server_with_config(config: crate::config::ServiceConfig) -> R
         .and(warp::post())
         .and(warp::body::json())
         .and(warp::any().map(move || state))
-        .map(|request, state| {
-            async move { handle_prove_request(request, state).await }
-        });
+        .and_then(handle_prove_request_async);
 
     let health = warp::path("health")
         .and(warp::get())
