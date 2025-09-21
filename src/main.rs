@@ -35,9 +35,6 @@ enum Command {
         device: String,
     },
     Service {
-        circuit: Option<String>,
-        zkey: Option<String>,
-        device: Option<String>,
         port: Option<u16>,
         host: Option<String>,
         config_file: Option<String>,
@@ -74,9 +71,6 @@ impl Command {
             --public <path>     Path to the public output file\n\
             --device <device>   Set the computation device (default: CUDA)\n\n\
             service [OPTIONS]   Start HTTP service for proof generation\n\
-            --circuit <path>    Path to the circuit file (.bin)\n\
-            --zkey <path>       Path to the zkey file\n\
-            --device <device>   Set the computation device (default: CUDA)\n\
             --port <port>       HTTP server port (default: 8080)\n\
             --host <host>       HTTP server host (default: 0.0.0.0)\n\
             --config <path>     Path to config file (JSON)\n\
@@ -224,9 +218,6 @@ impl Command {
                 })
             }
             "service" => {
-                let mut circuit = None;
-                let mut zkey = None;
-                let mut device = None;
                 let mut port = None;
                 let mut host = None;
                 let mut config_file = None;
@@ -234,9 +225,6 @@ impl Command {
 
                 while let Some(arg) = parts.next() {
                     match arg {
-                        "--circuit" => circuit = Some(parts.next()?.to_string()),
-                        "--zkey" => zkey = Some(parts.next()?.to_string()),
-                        "--device" => device = Some(parts.next()?.to_string()),
                         "--port" => {
                             if let Some(val) = parts.next() {
                                 port = val.parse().ok();
@@ -253,9 +241,6 @@ impl Command {
                     Some(Command::GenerateConfig)
                 } else {
                     Some(Command::Service {
-                        circuit,
-                        zkey,
-                        device,
                         port,
                         host,
                         config_file,
@@ -411,7 +396,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("Total time: {:?}", total_start.elapsed());
                 println!("COMMAND_COMPLETED");
             }
-            Some(Command::Service { circuit: _, zkey: _, device: _, port, host, config_file }) => {
+            Some(Command::Service { port, host, config_file }) => {
                 // Load configuration
                 let config_path = config_file.map(|f| std::path::PathBuf::from(f));
                 let overrides = config::ConfigOverrides::from_args(

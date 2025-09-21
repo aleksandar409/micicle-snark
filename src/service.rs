@@ -22,9 +22,7 @@ use crate::{
 };
 
 // Global service state (minimal - just for initialization)
-struct ServiceState {
-    initialized: bool,
-}
+struct ServiceState {}
 
 static SERVICE_STATE: OnceLock<Mutex<Option<ServiceState>>> = OnceLock::new();
 
@@ -56,9 +54,7 @@ pub struct TimingInfo {
 
 impl ServiceState {
     pub fn new() -> Self {
-        Self {
-            initialized: true,
-        }
+        Self {}
     }
 
 
