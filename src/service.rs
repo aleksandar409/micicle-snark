@@ -137,31 +137,6 @@ async fn handle_prove_request(
         &mut cache_manager,
     ) {
         Ok(_) => {
-            // Read the generated proof and public files
-            let proof_content = match std::fs::read_to_string(&proof_output) {
-                Ok(content) => content,
-                Err(e) => {
-                    let response = ProveResponse {
-                        success: false,
-                        error: Some(format!("Failed to read proof file '{}': {}", proof_output, e)),
-                    };
-                    return warp::reply::json(&response);
-                }
-            };
-            let public_content = match std::fs::read_to_string(&public_output) {
-                Ok(content) => content,
-                Err(e) => {
-                    let response = ProveResponse {
-                        success: false,
-                        error: Some(format!("Failed to read public file '{}': {}", public_output, e)),
-                    };
-                    return warp::reply::json(&response);
-                }
-            };
-            
-            let proof_time = proof_start.elapsed().as_secs_f64() * 1000.0;
-            let total_time = total_start.elapsed().as_secs_f64() * 1000.0;
-
             let response = ProveResponse {
                 success: true,
                 error: None,
