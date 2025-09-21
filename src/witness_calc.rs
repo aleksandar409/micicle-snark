@@ -8,8 +8,8 @@ use anyhow::anyhow;
 use wtns_file::FieldElement;
 
 // Import the copied modules
-use crate::graph::{evaluate, Nodes, NodesInterface, NodesStorage, VecNodes};
-use crate::field::{Field, FieldOperations, FieldOps, U254, U64};
+use crate::graph::{evaluate, Nodes, NodesStorage, VecNodes};
+use crate::field::{Field, FieldOperations, FieldOps, U254};
 use crate::storage::proto_deserializer::deserialize_witnesscalc_graph_from_bytes;
 
 pub type InputSignalsInfo = HashMap<String, (usize, usize)>;
@@ -284,23 +284,23 @@ pub fn calc_witness_from_files(
 }
 
 /// Save witness result to file
-pub fn save_witness_to_file(
-    witness_result: &WitnessResult,
-    output_file: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
-    fs::write(output_file, &witness_result.witness_data)?;
-    Ok(())
-}
+// pub fn save_witness_to_file(
+//     witness_result: &WitnessResult,
+//     output_file: &str,
+// ) -> Result<(), Box<dyn std::error::Error>> {
+//     fs::write(output_file, &witness_result.witness_data)?;
+//     Ok(())
+// }
 
 /// Save public signals to JSON file
-pub fn save_public_signals_to_file(
-    witness_result: &WitnessResult,
-    output_file: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let json_data = serde_json::to_string_pretty(&witness_result.public_signals)?;
-    fs::write(output_file, json_data)?;
-    Ok(())
-}
+// pub fn save_public_signals_to_file(
+//     witness_result: &WitnessResult,
+//     output_file: &str,
+// ) -> Result<(), Box<dyn std::error::Error>> {
+//     let json_data = serde_json::to_string_pretty(&witness_result.public_signals)?;
+//     fs::write(output_file, json_data)?;
+//     Ok(())
+// }
 
 #[cfg(test)]
 mod tests {

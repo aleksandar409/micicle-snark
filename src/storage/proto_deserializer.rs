@@ -1,7 +1,6 @@
 use std::io::{Cursor, Error, ErrorKind};
 use std::time::Instant;
-use std::collections::HashMap;
-use crate::field::{FieldOperations, FieldOps, U254, U64};
+use crate::field::{FieldOperations, FieldOps, U254};
 use crate::graph::{Node, Nodes, NodesInterface, NodesStorage, Operation, TresOperation, UnoOperation, VecNodes};
 use crate::witness_calc::InputSignalsInfo;
 use crate::storage::{read_message, WriteBackReader, WITNESSCALC_GRAPH_MAGIC};

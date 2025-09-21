@@ -6,9 +6,8 @@ use std::collections::hash_map::Entry;
 use std::error::Error;
 use std::fmt::Debug;
 use std::fs::File;
-// Removed unused imports: BitOr, BitXor, Not
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+// use std::time::Instant;
 use crate::field::{Field, FieldOperations, FieldOps, M};
 use rand::{RngCore};
 use ruint::aliases::U256;

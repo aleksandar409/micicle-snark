@@ -1,5 +1,4 @@
-use std::sync::{Arc, Mutex, OnceLock};
-use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 use serde::{Deserialize, Serialize};
 use warp::Filter;
 use anyhow::Result;
@@ -19,10 +18,8 @@ impl warp::reject::Reject for ServiceError {}
 
 use crate::{
     calc_witness, groth16_prove_helper_from_data, try_load_and_set_backend_device,
-    CacheManager, ZKeyCache
+    CacheManager
 };
-use crate::graph::{Nodes, VecNodes};
-use crate::witness_calc::InputSignalsInfo;
 
 // Global service state (minimal - just for initialization)
 struct ServiceState {
