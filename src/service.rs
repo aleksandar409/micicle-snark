@@ -94,10 +94,6 @@ async fn handle_prove_request(
     let zkey_file = request.zkey_file.unwrap_or_else(|| "./circuit_final.zkey".to_string());
     let device = request.device.unwrap_or_else(|| "CUDA".to_string());
     
-    // Read input file
-    let inputs = std::fs::read_to_string(&request.input_file)
-        .map_err(|e| warp::reject::custom(ServiceError::FileError(format!("Failed to read input file '{}': {}", request.input_file, e))))?;
-
     let total_start = std::time::Instant::now();
     
     // Step 0: Load CUDA backend early for full GPU acceleration
@@ -105,7 +101,7 @@ async fn handle_prove_request(
     
     // Step 1: Calculate witness in memory using the efficient approach
     let witness_start = std::time::Instant::now();
-    let witness_result = match crate::calc_witness_from_files(&circuit_file, &inputs) {
+    let witness_result = match crate::calc_witness_from_files(&circuit_file, &request.input_file) {
         Ok(result) => result,
         Err(e) => {
             return Err(warp::reject::custom(ServiceError::WitnessError(format!("Witness calculation failed: {}", e))));
