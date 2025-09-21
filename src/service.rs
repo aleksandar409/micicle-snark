@@ -27,7 +27,7 @@ struct ServiceState {
 }
 
 impl ServiceState {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             cache_manager: CacheManager::default(),
         }
@@ -58,14 +58,6 @@ pub struct TimingInfo {
     pub witness_calculation_ms: f64,
     pub proof_generation_ms: f64,
     pub total_ms: f64,
-}
-
-impl ServiceState {
-    pub fn new() -> Self {
-        Self {}
-    }
-
-
 }
 
 // Initialize the service
