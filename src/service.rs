@@ -98,7 +98,9 @@ async fn handle_prove_request(
             return warp::reply::json(&response);
         }
     }
-    
+    let total_start = std::time::Instant::now();
+
+    let start = Instant::now();
     // Get file paths and device from request with defaults
     let circuit_file = request.circuit_file.unwrap_or_else(|| "./circuit.bin".to_string());
     let zkey_file = request.zkey_file.unwrap_or_else(|| "./circuit_final.zkey".to_string());
@@ -106,10 +108,10 @@ async fn handle_prove_request(
     let proof_output = request.proof_output.unwrap_or_else(|| "proof.json".to_string());
     let public_output = request.public_output.unwrap_or_else(|| "public.json".to_string());
     
-    let total_start = std::time::Instant::now();
     
     // Step 0: Load CUDA backend early for full GPU acceleration
     crate::try_load_and_set_backend_device(&device);
+    println!("Backend loaded successfully in {:?}", start.elapsed());
     
     // Step 1: Calculate witness in memory using the efficient approach
     let witness_start = std::time::Instant::now();
@@ -124,7 +126,8 @@ async fn handle_prove_request(
         }
     };
     let witness_time = witness_start.elapsed().as_secs_f64() * 1000.0;
-    
+
+    println!("Witness calculation took: {:?}", witness_time);
     // Step 2: Prove directly from witness data in memory
     let proof_start = std::time::Instant::now();
     let mut cache_manager = CacheManager::default();
@@ -152,6 +155,10 @@ async fn handle_prove_request(
             return warp::reply::json(&response);
         }
     }
+    let proof_time = proof_start.elapsed().as_secs_f64() * 1000.0;
+    println!("Proof generation took: {:?}", proof_time);
+    let total_time = total_start.elapsed().as_secs_f64() * 1000.0;
+    println!("Total time took: {:?}", total_time);
 }
 
 async fn handle_health_check() -> Result<impl warp::Reply, warp::Rejection> {
