@@ -37,19 +37,19 @@ pub struct WitnessResult {
 pub fn calc_witness(
     inputs: &str,
     graph_data: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let total_start = std::time::Instant::now();
+    // let total_start = std::time::Instant::now();
 
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     // let inputs = deserialize_inputs(inputs.as_bytes())?;
-    println!("Inputs loaded in {:?}", start.elapsed());
+    // println!("Inputs loaded in {:?}", start.elapsed());
 
     // Check if we have cached data for this graph
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     if let Some(cache) = GLOBAL_WITNESS_CACHE.get() {
         if let Ok(cached) = cache.lock() {
             if let Some(ref cached_data) = *cached {
                 if cached_data.graph_data == graph_data {
-                    println!("🚀 Using cached witness data - skipping all deserialization!");
+                    // println!("🚀 Using cached witness data - skipping all deserialization!");
                     // Return cached data directly - no function calls, no cloning!
                     return Ok(calc_witness_from_cached_data(&cached_data.nodes, &cached_data.signals, &cached_data.input_mapping, inputs)?);
                 }
@@ -69,25 +69,25 @@ pub fn calc_witness(
             input_mapping: input_mapping.clone(),
             graph_data: graph_data.to_vec(),
         });
-        println!("💾 Cached witness data for future calls");
+        // println!("💾 Cached witness data for future calls");
     }
     
-    println!("Graph loaded in {:?}", start.elapsed());
+    // println!("Graph loaded in {:?}", start.elapsed());
 
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     // let mut inputs_buffer = get_inputs_buffer(nodes.get_inputs_size());
     // populate_inputs(&inputs, &input_mapping, &mut inputs_buffer);
-    println!("Inputs populated in {:?}", start.elapsed());
+    // println!("Inputs populated in {:?}", start.elapsed());
 
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     // Since we only support U254 case, we can directly use the nodes
     let result = calc_witness_typed(&nodes, inputs, &input_mapping, &signals)?;
     let vec_witness: Vec<FieldElement<32>> = result
         .iter()
         .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
         .collect();
-    println!("Witness calculated in {:?}", start.elapsed());
-    println!("Total time: {:?}", total_start.elapsed());
+    // println!("Witness calculated in {:?}", start.elapsed());
+    // println!("Total time: {:?}", total_start.elapsed());
     Ok(wtns_from_witness2(vec_witness, nodes.prime()))
 }
 
@@ -98,7 +98,7 @@ fn calc_witness_from_cached_data(
     input_mapping: &InputSignalsInfo,
     inputs: &str,
 ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     
     // Since we only support U254 case, we can directly use the nodes
     let result = calc_witness_typed(nodes, inputs, input_mapping, signals)?;
@@ -107,7 +107,7 @@ fn calc_witness_from_cached_data(
         .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
         .collect();
     
-    println!("⚡ Cached witness calculation completed in {:?}", start.elapsed());
+    // println!("⚡ Cached witness calculation completed in {:?}", start.elapsed());
     Ok(wtns_from_witness2(vec_witness, nodes.prime()))
 }
 
@@ -117,18 +117,18 @@ fn calc_witness_typed<T: FieldOps, NS: NodesStorage>(
     nodes: &Nodes<T, NS>, inputs: &str, input_mapping: &InputSignalsInfo,
     signals: &[usize]) -> Result<Vec<T>, Box<dyn std::error::Error>> {
 
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     let inputs = deserialize_inputs2(
         inputs.as_bytes(), &nodes.ff)?;
-    println!("Inputs deserialized in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("Inputs deserialized in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     let inputs = create_inputs(&inputs, input_mapping)?;
-    println!("Inputs created in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("Inputs created in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     let result = evaluate(
         &nodes.ff, &nodes.nodes, &inputs, signals,
         &nodes.constants);
-    println!("Witness evaluated in {:?}", start.elapsed());
+    // println!("Witness evaluated in {:?}", start.elapsed());
     Ok(result)
 }
 
