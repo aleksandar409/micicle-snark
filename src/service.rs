@@ -17,7 +17,7 @@ pub enum ServiceError {
 impl warp::reject::Reject for ServiceError {}
 
 use crate::{
-    calc_witness, groth16_prove_helper_from_data,
+    calc_witness_from_files, groth16_prove_from_witness_data,
     CacheManager
 };
 
@@ -95,9 +95,6 @@ async fn handle_prove_request(
     let zkey_file = request.zkey_file.unwrap_or_else(|| "./circuit_final.zkey".to_string());
     let device = request.device.unwrap_or_else(|| "CUDA".to_string());
     
-    // Load CUDA backend and set device
-    crate::try_load_and_set_backend_device(&device);
-
     // Determine input source and get inputs
     let inputs = match (&request.inputs, &request.input_file) {
         (Some(inputs), None) => inputs.clone(),
@@ -113,50 +110,70 @@ async fn handle_prove_request(
         }
     };
 
-    // Load circuit graph data on-demand
-    let graph_data = std::fs::read(&circuit_file)
-        .map_err(|e| warp::reject::custom(ServiceError::FileError(format!("Failed to read circuit file: {}", e))))?;
+    let total_start = std::time::Instant::now();
     
-    // Calculate witness using graph data
+    // Step 0: Load CUDA backend early for full GPU acceleration
+    crate::try_load_and_set_backend_device(&device);
+    
+    // Step 1: Calculate witness in memory using the efficient approach
     let witness_start = std::time::Instant::now();
-    let witness_data = calc_witness(&inputs, &graph_data)
-        .map_err(|e| warp::reject::custom(ServiceError::WitnessError(e.to_string())))?;
+    let witness_result = match crate::calc_witness_from_files(&circuit_file, &inputs) {
+        Ok(result) => result,
+        Err(e) => {
+            return Err(warp::reject::custom(ServiceError::WitnessError(format!("Witness calculation failed: {}", e))));
+        }
+    };
     let witness_time = witness_start.elapsed().as_secs_f64() * 1000.0;
     
-    // Load ZKey data on-demand
-    let mut cache_manager = CacheManager::default();
-    let zkey_cache = cache_manager.compute(&zkey_file)
-        .map_err(|e| warp::reject::custom(ServiceError::ZKeyError(format!("ZKey loading failed: {}", e))))?;
-    
-    // Generate proof using ZKey data
+    // Step 2: Prove directly from witness data in memory
     let proof_start = std::time::Instant::now();
-    let (proof_result, public_inputs) = groth16_prove_helper_from_data(
-        &witness_data,
-        &zkey_cache,
-    ).map_err(|e| warp::reject::custom(ServiceError::ProofError(e.to_string())))?;
-    let proof_time = proof_start.elapsed().as_secs_f64() * 1000.0;
-    
-    let total_time = witness_start.elapsed().as_secs_f64() * 1000.0;
+    let mut cache_manager = CacheManager::default();
+    match crate::groth16_prove_from_witness_data(
+        &witness_result.witness_data,
+        &zkey_file,
+        "temp_proof.json",  // Temporary proof file
+        "temp_public.json", // Temporary public file
+        &device,
+        &mut cache_manager,
+    ) {
+        Ok(_) => {
+            // Read the generated proof and public files
+            let proof_content = std::fs::read_to_string("temp_proof.json")
+                .map_err(|e| warp::reject::custom(ServiceError::FileError(format!("Failed to read proof file: {}", e))))?;
+            let public_content = std::fs::read_to_string("temp_public.json")
+                .map_err(|e| warp::reject::custom(ServiceError::FileError(format!("Failed to read public file: {}", e))))?;
+            
+            // Clean up temporary files
+            let _ = std::fs::remove_file("temp_proof.json");
+            let _ = std::fs::remove_file("temp_public.json");
+            
+            let proof_time = proof_start.elapsed().as_secs_f64() * 1000.0;
+            let total_time = total_start.elapsed().as_secs_f64() * 1000.0;
 
-    // Convert proof to JSON format
-    let proof_json = serde_json::to_value(proof_result)
-        .map_err(|e| warp::reject::custom(ServiceError::SerializationError(e.to_string())))?;
-    let public_inputs_json = serde_json::to_value(public_inputs)
-        .map_err(|e| warp::reject::custom(ServiceError::SerializationError(e.to_string())))?;
+            // Parse JSON content
+            let proof_json: serde_json::Value = serde_json::from_str(&proof_content)
+                .map_err(|e| warp::reject::custom(ServiceError::SerializationError(format!("Failed to parse proof JSON: {}", e))))?;
+            let public_inputs_json: serde_json::Value = serde_json::from_str(&public_content)
+                .map_err(|e| warp::reject::custom(ServiceError::SerializationError(format!("Failed to parse public JSON: {}", e))))?;
 
-    let response = ProveResponse {
-        success: true,
-        proof: Some(proof_json.as_array().unwrap().iter().map(|v| v.to_string()).collect()),
-        public_inputs: Some(public_inputs_json.as_array().unwrap().iter().map(|v| v.to_string()).collect()),
-        error: None,
-        timing: Some(TimingInfo {
-            witness_calculation_ms: witness_time,
-            proof_generation_ms: proof_time,
-            total_ms: total_time,
-        }),
-    };
+            let response = ProveResponse {
+                success: true,
+                proof: Some(proof_json.as_array().unwrap().iter().map(|v| v.to_string()).collect()),
+                public_inputs: Some(public_inputs_json.as_array().unwrap().iter().map(|v| v.to_string()).collect()),
+                error: None,
+                timing: Some(TimingInfo {
+                    witness_calculation_ms: witness_time,
+                    proof_generation_ms: proof_time,
+                    total_ms: total_time,
+                }),
+            };
 
-    Ok(warp::reply::json(&response))
+            Ok(warp::reply::json(&response))
+        }
+        Err(e) => {
+            return Err(warp::reject::custom(ServiceError::ProofError(format!("Proof generation failed: {}", e))));
+        }
+    }
 }
 
 async fn handle_health_check() -> Result<impl warp::Reply, warp::Rejection> {
