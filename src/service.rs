@@ -145,6 +145,11 @@ async fn handle_prove_request(
                 error: None,
             };
 
+            let proof_time = proof_start.elapsed().as_secs_f64() * 1000.0;
+            println!("Proof generation took: {:?}", proof_time);
+            let total_time = total_start.elapsed().as_secs_f64() * 1000.0;
+            println!("Total time took: {:?}", total_time);
+        
             warp::reply::json(&response)
         }
         Err(e) => {
@@ -155,10 +160,6 @@ async fn handle_prove_request(
             return warp::reply::json(&response);
         }
     }
-    let proof_time = proof_start.elapsed().as_secs_f64() * 1000.0;
-    println!("Proof generation took: {:?}", proof_time);
-    let total_time = total_start.elapsed().as_secs_f64() * 1000.0;
-    println!("Total time took: {:?}", total_time);
 }
 
 async fn handle_health_check() -> Result<impl warp::Reply, warp::Rejection> {
