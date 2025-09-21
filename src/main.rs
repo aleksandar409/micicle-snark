@@ -417,9 +417,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let overrides = config::ConfigOverrides::from_args(
                     port,
                     host,
-                    circuit.map(|c| std::path::PathBuf::from(c)),
-                    zkey.map(|z| std::path::PathBuf::from(z)),
-                    device,
                 );
                 
                 let config = match config::ServiceConfig::load(config_path, overrides) {
@@ -435,11 +432,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("Config: {:?}", config);
                 
                 // Initialize the service
-                match service::initialize_service(
-                    config.circuit.file.to_string_lossy().to_string(),
-                    config.zkey.file.to_string_lossy().to_string(),
-                    config.device.r#type.clone(),
-                ).await {
+                match service::initialize_service().await {
                     Ok(_) => {
                         println!("✅ Service initialized successfully!");
                         println!("🌐 Starting HTTP server on {}:{}...", config.service.host, config.service.port);
@@ -578,9 +571,6 @@ async fn run_service_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::E
     let overrides = config::ConfigOverrides::from_args(
         port,
         host,
-        circuit.map(|c| std::path::PathBuf::from(c)),
-        zkey.map(|z| std::path::PathBuf::from(z)),
-        device,
     );
     
     let config = match config::ServiceConfig::load(config_path, overrides) {
@@ -595,11 +585,7 @@ async fn run_service_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::E
     println!("Config: {:?}", config);
     
     // Initialize the service
-    match service::initialize_service(
-        config.circuit.file.to_string_lossy().to_string(),
-        config.zkey.file.to_string_lossy().to_string(),
-        config.device.r#type.clone(),
-    ).await {
+    match service::initialize_service().await {
         Ok(_) => {
             println!("✅ Service initialized successfully!");
             println!("🌐 Starting HTTP server on {}:{}...", config.service.host, config.service.port);
