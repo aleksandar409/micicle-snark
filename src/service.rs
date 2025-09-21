@@ -29,8 +29,7 @@ static SERVICE_STATE: OnceLock<Mutex<Option<ServiceState>>> = OnceLock::new();
 // HTTP Request/Response structures
 #[derive(Deserialize)]
 pub struct ProveRequest {
-    pub inputs: Option<String>, // JSON string of inputs
-    pub input_file: Option<String>, // Path to input file
+    pub input_file: String, // Path to input file (required)
     pub circuit_file: Option<String>, // Path to circuit file
     pub zkey_file: Option<String>, // Path to zkey file
     pub device: Option<String>, // Device type (CUDA/CPU)
@@ -95,20 +94,9 @@ async fn handle_prove_request(
     let zkey_file = request.zkey_file.unwrap_or_else(|| "./circuit_final.zkey".to_string());
     let device = request.device.unwrap_or_else(|| "CUDA".to_string());
     
-    // Determine input source and get inputs
-    let inputs = match (&request.inputs, &request.input_file) {
-        (Some(inputs), None) => inputs.clone(),
-        (None, Some(input_file)) => {
-            std::fs::read_to_string(input_file)
-                .map_err(|e| warp::reject::custom(ServiceError::FileError(format!("Failed to read input file: {}", e))))?
-        },
-        (Some(_), Some(_)) => {
-            return Err(warp::reject::custom(ServiceError::ValidationError("Cannot specify both 'inputs' and 'input_file'".to_string())));
-        },
-        (None, None) => {
-            return Err(warp::reject::custom(ServiceError::ValidationError("Must specify either 'inputs' or 'input_file'".to_string())));
-        }
-    };
+    // Read input file
+    let inputs = std::fs::read_to_string(&request.input_file)
+        .map_err(|e| warp::reject::custom(ServiceError::FileError(format!("Failed to read input file '{}': {}", request.input_file, e))))?;
 
     let total_start = std::time::Instant::now();
     
