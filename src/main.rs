@@ -1,4 +1,4 @@
-use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, calc_witness, groth16_prove_from_witness_data, try_load_and_set_backend_device, service, config};
+use icicle_snark::{groth16_prove, groth16_verify, CacheManager, calc_witness_from_files, groth16_prove_from_witness_data, try_load_and_set_backend_device, service, config};
 use std::io::{self, BufRead, Write};
 
 enum ProofSystem {
@@ -411,7 +411,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("Total time: {:?}", total_start.elapsed());
                 println!("COMMAND_COMPLETED");
             }
-            Some(Command::Service { circuit, zkey, device, port, host, config_file }) => {
+            Some(Command::Service { circuit: _, zkey: _, device: _, port, host, config_file }) => {
                 // Load configuration
                 let config_path = config_file.map(|f| std::path::PathBuf::from(f));
                 let overrides = config::ConfigOverrides::from_args(
@@ -471,9 +471,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 async fn run_service_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
     // Parse command line arguments for service mode
-    let mut circuit = None;
-    let mut zkey = None;
-    let mut device = None;
     let mut port = None;
     let mut host = None;
     let mut config_file = None;
@@ -482,33 +479,6 @@ async fn run_service_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::E
     let mut i = 2; // Skip "service" command
     while i < args.len() {
         match args[i].as_str() {
-            "--circuit" => {
-                if i + 1 < args.len() {
-                    circuit = Some(args[i + 1].clone());
-                    i += 2;
-                } else {
-                    eprintln!("Error: --circuit requires a value");
-                    return Ok(());
-                }
-            }
-            "--zkey" => {
-                if i + 1 < args.len() {
-                    zkey = Some(args[i + 1].clone());
-                    i += 2;
-                } else {
-                    eprintln!("Error: --zkey requires a value");
-                    return Ok(());
-                }
-            }
-            "--device" => {
-                if i + 1 < args.len() {
-                    device = Some(args[i + 1].clone());
-                    i += 2;
-                } else {
-                    eprintln!("Error: --device requires a value");
-                    return Ok(());
-                }
-            }
             "--port" => {
                 if i + 1 < args.len() {
                     port = args[i + 1].parse().ok();

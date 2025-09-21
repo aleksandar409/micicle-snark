@@ -63,7 +63,7 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
 
     println!("deserialize_witnesscalc_graph_from_bytes 2 ::: {:?}", start.elapsed());
 
-    let start = Instant::now();
+    let _start = Instant::now();
     // Only handle U254 case (64-bit case removed since you only use 254-bit)
     if prime.bit_len() != 254 {
         return Err(Error::new(
