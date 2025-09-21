@@ -17,7 +17,6 @@ pub enum ServiceError {
 impl warp::reject::Reject for ServiceError {}
 
 use crate::{
-    calc_witness_from_files, groth16_prove_from_witness_data,
     CacheManager
 };
 
