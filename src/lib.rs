@@ -124,7 +124,7 @@ pub fn groth16_prove_from_witness_data(
     device: &str,
     cache_manager: &mut CacheManager,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let start = Instant::now();
+    // let start = Instant::now();
     // Backend already loaded by caller - no need to load again
 
     let cache_key = format!("{}_{}", zkey, device);
@@ -147,6 +147,6 @@ pub fn groth16_prove_from_witness_data(
     std::fs::write(proof, proof_str)?;
     std::fs::write(public, public_str)?;
 
-    println!("Proof generation completed in {:?}", start.elapsed());
+    // println!("Proof generation completed in {:?}", start.elapsed());
     Ok(())
 }

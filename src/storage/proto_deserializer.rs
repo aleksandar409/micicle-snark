@@ -16,7 +16,7 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
 
     // Caching is now handled in calc_witness() function
 
-    let start = Instant::now();
+    // let start = Instant::now();
     if bytes.len() < WITNESSCALC_GRAPH_MAGIC.len() {
         return Err(Error::other("Invalid magic"));
     }
@@ -28,23 +28,23 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
     let nodes_num = u64::from_le_bytes(bytes[idx..idx+8].try_into().unwrap());
     idx += 8;
 
-    println!("deserialize_witnesscalc_graph_from_bytes 1.1 ::: {:?}", start.elapsed());
-    let start = Instant::now();
+    // println!("deserialize_witnesscalc_graph_from_bytes 1.1 ::: {:?}", start.elapsed());
+    // let start = Instant::now();
     let vm_ptr = u64::from_le_bytes(bytes[bytes.len() - 8..bytes.len()]
         .try_into().unwrap());
     
-    println!("deserialize_witnesscalc_graph_from_bytes 1.2 ::: {:?}", start.elapsed());
-    let start = Instant::now();
+    // println!("deserialize_witnesscalc_graph_from_bytes 1.2 ::: {:?}", start.elapsed());
+    // let start = Instant::now();
     let r = Cursor::new(&bytes[vm_ptr as usize..]);
-    println!("deserialize_witnesscalc_graph_from_bytes 1.3 ::: {:?}", start.elapsed());
-    let start = Instant::now();
+    // println!("deserialize_witnesscalc_graph_from_bytes 1.3 ::: {:?}", start.elapsed());
+    // let start = Instant::now();
     let mut br = WriteBackReader::new(r);
-    println!("deserialize_witnesscalc_graph_from_bytes 1.4 ::: {:?}", start.elapsed());
-    let start = Instant::now();
+    // println!("deserialize_witnesscalc_graph_from_bytes 1.4 ::: {:?}", start.elapsed());
+    // let start = Instant::now();
     let md: crate::proto::GraphMetadata = read_message(&mut br)?;
 
-    println!("deserialize_witnesscalc_graph_from_bytes 1.5 ::: {:?}", start.elapsed());
-    let start = Instant::now();
+    // println!("deserialize_witnesscalc_graph_from_bytes 1.5 ::: {:?}", start.elapsed());
+    // let start = Instant::now();
     let (prime, curve_name) = if md.prime.is_none() {
         (
             U254::from_str(
@@ -61,9 +61,9 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
         )
     };
 
-    println!("deserialize_witnesscalc_graph_from_bytes 2 ::: {:?}", start.elapsed());
+    // println!("deserialize_witnesscalc_graph_from_bytes 2 ::: {:?}", start.elapsed());
 
-    let _start = Instant::now();
+    // let _start = Instant::now();
     // Only handle U254 case (64-bit case removed since you only use 254-bit)
     if prime.bit_len() != 254 {
         return Err(Error::new(
@@ -71,7 +71,7 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
             format!("Only 254-bit prime supported, got {} bits", prime.bit_len())));
     }
 
-    let start = Instant::now();
+    // let start = Instant::now();
     let node_storage = VecNodes::new();
     let mut nodes = Nodes::new(prime, curve_name, node_storage);
     for _ in 0..nodes_num {
@@ -80,25 +80,25 @@ pub fn deserialize_witnesscalc_graph_from_bytes(
         decode_node(&bytes[idx..idx+msg_len as usize], &mut nodes)?;
         idx += msg_len as usize;
     }
-    println!("deserialize_witnesscalc_graph_from_bytes 3.2 ::: {:?}", start.elapsed());
+    // println!("deserialize_witnesscalc_graph_from_bytes 3.2 ::: {:?}", start.elapsed());
     
     let outer_nodes = nodes;
 
-    println!("deserialize_witnesscalc_graph_from_bytes total 3 ::: {:?}", start.elapsed());
-    let start = Instant::now();
+    // println!("deserialize_witnesscalc_graph_from_bytes total 3 ::: {:?}", start.elapsed());
+    // let start = Instant::now();
     let witness_signals = md.witness_signals
         .iter()
         .map(|x| *x as usize)
         .collect::<Vec<usize>>();
 
-    println!("deserialize_witnesscalc_graph_from_bytes 4 ::: {:?}", start.elapsed());
+    // println!("deserialize_witnesscalc_graph_from_bytes 4 ::: {:?}", start.elapsed());
     let input_signals = md.inputs.iter()
         .map(|(k, v)| {
             (k.clone(), (v.offset as usize, v.len as usize))
         })
         .collect::<InputSignalsInfo>();
 
-    println!("deserialize_witnesscalc_graph_from_bytes 5 ::: {:?}", start.elapsed());
+    // println!("deserialize_witnesscalc_graph_from_bytes 5 ::: {:?}", start.elapsed());
     
     // Caching is now handled in calc_witness() function
     
