@@ -252,13 +252,124 @@ impl Command {
     }
 }
 
+// Run command mode directly from command line arguments
+async fn run_command_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
+    let mut cache_manager = CacheManager::default();
+    
+    // Parse the command from arguments
+    let command = Command::from_args(&args[1..]);
+    
+    match command {
+        Some(Command::Prove { system, witness, zkey, proof, public, device }) => {
+            println!("Generating proof...");
+            match system {
+                ProofSystem::Groth16 => {
+                    groth16_prove(&witness, &zkey, &proof, &public, &device, &mut cache_manager)?;
+                    println!("Proof generated successfully!");
+                    println!("Proof saved to: {}", proof);
+                    println!("Public inputs saved to: {}", public);
+                }
+            }
+        }
+        Some(Command::Verify { system, proof, public, vk }) => {
+            println!("Verifying proof...");
+            match system {
+                ProofSystem::Groth16 => {
+                    let is_valid = groth16_verify(&proof, &public, &vk, &mut cache_manager)?;
+                    if is_valid {
+                        println!("Proof is valid!");
+                    } else {
+                        println!("Proof is invalid!");
+                    }
+                }
+            }
+        }
+        Some(Command::CalcWitness { circuit, inputs, output }) => {
+            println!("Calculating witness...");
+            let witness_result = calc_witness_from_files(&circuit, &inputs)?;
+            std::fs::write(&output, &witness_result.witness_data)?;
+            println!("Witness calculated successfully!");
+            println!("Witness saved to: {}", output);
+        }
+        Some(Command::ProveFromCircuit { 
+            system, 
+            circuit, 
+            inputs, 
+            zkey, 
+            proof, 
+            public, 
+            device 
+        }) => {
+            println!("Calculating witness and generating proof...");
+            let total_start = std::time::Instant::now();
+            
+            // Step 0: Load CUDA backend early for full GPU acceleration
+            println!("Loading {} backend for full GPU acceleration...", device);
+            try_load_and_set_backend_device(&device);
+            println!("Backend loaded successfully!");
+            
+            // Step 1: Calculate witness in memory
+            let witness_result = match calc_witness_from_files(&circuit, &inputs) {
+                Ok(result) => result,
+                Err(e) => {
+                    eprintln!("Witness calculation failed: {}", e);
+                    return Ok(());
+                }
+            };
+            
+            println!("Witness calculation completed! Size: {} bytes", witness_result.witness_data.len());
+            
+            // Step 2: Prove directly from witness data in memory
+            match system {
+                ProofSystem::Groth16 => {
+                    match groth16_prove_from_witness_data(
+                        &witness_result.witness_data,
+                        &zkey,
+                        &proof,
+                        &public,
+                        &device,
+                        &mut cache_manager,
+                    ) {
+                        Ok(_) => {
+                            let total_time = total_start.elapsed().as_secs_f64() * 1000.0;
+                            println!("Proof generation completed successfully!");
+                            println!("Proof saved to: {}", proof);
+                            println!("Public inputs saved to: {}", public);
+                            println!("Total time: {:.2}ms", total_time);
+                        }
+                        Err(e) => {
+                            eprintln!("Proof generation failed: {}", e);
+                        }
+                    }
+                }
+            }
+        }
+        Some(Command::Service { port, host, config_file }) => {
+            // Run service mode
+            return run_service_mode(args).await;
+        }
+        Some(Command::GenerateConfig) => {
+            // Generate config file
+            let config = config::ServiceConfig::generate_example();
+            let config_json = serde_json::to_string_pretty(&config)?;
+            std::fs::write("icicle-snark-config.json", config_json)?;
+            println!("Example config file generated: icicle-snark-config.json");
+        }
+        None => {
+            Command::print_help();
+        }
+    }
+    
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Check if we have command line arguments for service mode
+    // Check if we have command line arguments
     let args: Vec<String> = std::env::args().collect();
-    if args.len() > 1 && args[1] == "service" {
-        // Run service mode directly without CLI
-        return run_service_mode(args).await;
+    if args.len() > 1 {
+        // Run command directly without CLI
+        return run_command_mode(args).await;
     }
 
     // Otherwise run in CLI mode
