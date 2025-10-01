@@ -302,10 +302,12 @@ async fn run_command_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::E
             
             // Step 0: Load CUDA backend early for full GPU acceleration
             println!("Loading {} backend for full GPU acceleration...", device);
+            let start = std::time::Instant::now();
             try_load_and_set_backend_device(&device);
-            println!("Backend loaded successfully!");
+            println!("Backend loaded successfully! in {:?}", start.elapsed());
             
             // Step 1: Calculate witness in memory
+            let start = std::time::Instant::now();
             let witness_result = match calc_witness_from_files(&circuit, &inputs) {
                 Ok(result) => result,
                 Err(e) => {
@@ -314,9 +316,10 @@ async fn run_command_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::E
                 }
             };
             
-            println!("Witness calculation completed! Size: {} bytes", witness_result.witness_data.len());
+            println!("Witness calculation completed! Size: {} bytes, in {:?}", witness_result.witness_data.len(), start.elapsed());
             
             // Step 2: Prove directly from witness data in memory
+            let start = std::time::Instant::now();
             match system {
                 ProofSystem::Groth16 => {
                     match groth16_prove_from_witness_data(
@@ -329,7 +332,7 @@ async fn run_command_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::E
                     ) {
                         Ok(_) => {
                             let total_time = total_start.elapsed().as_secs_f64() * 1000.0;
-                            println!("Proof generation completed successfully!");
+                            println!("Proof generation completed successfully! in {:?}", start.elapsed());
                             println!("Proof saved to: {}", proof);
                             println!("Public inputs saved to: {}", public);
                             println!("Total time: {:.2}ms", total_time);
@@ -463,10 +466,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 
                 // Step 0: Load CUDA backend early for full GPU acceleration
                 println!("Loading {} backend for full GPU acceleration...", device);
+                let start = std::time::Instant::now();
                 try_load_and_set_backend_device(&device);
-                println!("Backend loaded successfully!");
+                println!("Backend loaded successfully! in {:?}", start.elapsed());
                 
                 // Step 1: Calculate witness in memory
+                let start = std::time::Instant::now();
                 let witness_result = match calc_witness_from_files(&circuit, &inputs) {
                     Ok(result) => result,
                     Err(e) => {
@@ -476,9 +481,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 };
                 
-                println!("Witness calculation completed! Size: {} bytes", witness_result.witness_data.len());
+                println!("Witness calculation completed! Size: {} bytes, in {:?}", witness_result.witness_data.len(), start.elapsed());
                 
                 // Step 2: Prove directly from witness data in memory
+                let start = std::time::Instant::now();
                 match system {
                     ProofSystem::Groth16 => {
                         match groth16_prove_from_witness_data(
@@ -490,7 +496,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             &mut cache_manager,
                         ) {
                             Ok(_) => {
-                                println!("Proof generation completed successfully!");
+                                println!("Proof generation completed successfully! in {:?}", start.elapsed());
                                 println!("Proof saved to: {}", proof);
                                 println!("Public inputs saved to: {}", public);
                             }

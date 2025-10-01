@@ -37,14 +37,14 @@ pub struct WitnessResult {
 pub fn calc_witness(
     inputs: &str,
     graph_data: &[u8]) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    // let total_start = std::time::Instant::now();
+    let total_start = std::time::Instant::now();
 
     // let start = std::time::Instant::now();
     // let inputs = deserialize_inputs(inputs.as_bytes())?;
     // println!("Inputs loaded in {:?}", start.elapsed());
 
     // Check if we have cached data for this graph
-    // let start = std::time::Instant::now();
+    let start = std::time::Instant::now();
     if let Some(cache) = GLOBAL_WITNESS_CACHE.get() {
         if let Ok(cached) = cache.lock() {
             if let Some(ref cached_data) = *cached {
@@ -56,10 +56,12 @@ pub fn calc_witness(
             }
         }
     }
-    
+    println!("    Graph loaded in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
     // First time or different graph - deserialize and cache
     let (nodes, signals, input_mapping) = deserialize_witnesscalc_graph_from_bytes(graph_data).unwrap();
-    
+    println!("    Graph deserialized in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
     // Cache the results
     let cache = GLOBAL_WITNESS_CACHE.get_or_init(|| Mutex::new(None));
     if let Ok(mut cached) = cache.lock() {
@@ -71,7 +73,8 @@ pub fn calc_witness(
         });
         // println!("💾 Cached witness data for future calls");
     }
-    
+    println!("    Graph cached in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
     // println!("Graph loaded in {:?}", start.elapsed());
 
     // let start = std::time::Instant::now();
@@ -86,8 +89,8 @@ pub fn calc_witness(
         .iter()
         .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
         .collect();
-    // println!("Witness calculated in {:?}", start.elapsed());
-    // println!("Total time: {:?}", total_start.elapsed());
+    println!("    Witness calculated in {:?}", start.elapsed());
+    println!("    Total time: {:?}", total_start.elapsed());
     Ok(wtns_from_witness2(vec_witness, nodes.prime()))
 }
 
@@ -268,14 +271,22 @@ pub fn calc_witness_from_files(
     circuit_file: &str,
     inputs_file: &str,
 ) -> Result<WitnessResult, Box<dyn std::error::Error>> {
+    let start = std::time::Instant::now();
     let graph_data = fs::read(circuit_file)?;
+    println!("  Graph data read in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
     let inputs_json = fs::read_to_string(inputs_file)?;
-    
+    println!("  Inputs json read in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
     let witness_data = calc_witness(&inputs_json, &graph_data)?;
-    
+    println!("  Witness data calculated in {:?}", start.elapsed());
+
     // TODO: Extract public signals from witness data
+    let start = std::time::Instant::now();
     let public_signals = vec!["placeholder".to_string()];
-    
+    println!("  Public signals calculated in {:?}", start.elapsed());
+
+
     Ok(WitnessResult {
         witness_data,
         public_signals,
