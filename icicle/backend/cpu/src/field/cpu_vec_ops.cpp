@@ -22,6 +22,7 @@ enum VecOperation {
   VECTOR_SUB,
   VECTOR_MUL,
   VECTOR_DIV,
+  VECTOR_INV,
   CONVERT_TO_MONTGOMERY,
   CONVERT_FROM_MONTGOMERY,
   VECTOR_SUM,
@@ -119,6 +120,13 @@ private:
       m_output[i] = m_op_a[i] * U::inverse(m_op_b[i]);
     }
   }
+  // Single worker functionality to execute vector inv (^-1)
+  void vector_inv()
+  {
+    for (uint64_t i = 0; i < m_nof_operations; ++i) {
+      m_output[i] = m_op_a[i].inverse();
+    }
+  }
   // Single worker functionality to execute conversion from barret to montgomery
   void convert_to_montgomery()
   {
@@ -189,6 +197,7 @@ private:
     &VectorOpTask::vector_sub,              // VECTOR_SUB,
     &VectorOpTask::vector_mul,              // VECTOR_MUL,
     &VectorOpTask::vector_div,              // VECTOR_DIV,
+    &VectorOpTask::vector_inv,              // VECTOR_INV,
     &VectorOpTask::convert_to_montgomery,   // CONVERT_TO_MONTGOMERY,
     &VectorOpTask::convert_from_montgomery, // CONVERT_FROM_MONTGOMERY,
     &VectorOpTask::vector_sum,              // VECTOR_SUM
@@ -321,6 +330,16 @@ eIcicleError cpu_vector_div(
 }
 
 REGISTER_VECTOR_DIV_BACKEND("CPU", cpu_vector_div<scalar_t>);
+
+/*********************************** INV ***********************************/
+template <typename T>
+eIcicleError cpu_vector_inv(
+  const Device& device, const T* vec_a, uint64_t size, const VecOpsConfig& config, T* output)
+{
+  return cpu_2vectors_op(VecOperation::VECTOR_INV, vec_a, vec_a, size, config, output);
+}
+
+REGISTER_VECTOR_INV_BACKEND("CPU", cpu_vector_inv<scalar_t>);
 
 /*********************************** CONVERT MONTGOMERY ***********************************/
 template <typename T>

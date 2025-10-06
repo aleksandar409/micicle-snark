@@ -230,6 +230,23 @@ div_cuda(const Device& device, const E* vec_a, const E* vec_b, uint64_t size, co
   return translateCudaError(err);
 }
 
+/*============================== inv ==============================*/
+template <typename E>
+__global__ void inv_kernel(const E* input, const E* unused, uint64_t size, E* result)
+{
+  uint64_t tid = blockIdx.x * blockDim.x + threadIdx.x;
+  if (tid < size) { 
+    result[tid] = input[tid].inverse(); 
+  }
+}
+
+template <typename E>
+eIcicleError inv_cuda(const Device& device, const E* vec_a, uint64_t size, const VecOpsConfig& config, E* result)
+{
+  cudaError_t err = vec_op<E, E, inv_kernel>(vec_a, vec_a, size, size, config, result, size);
+  return translateCudaError(err);
+}
+
 /************************************ REGISTRATION ************************************/
 
 REGISTER_VECTOR_ADD_BACKEND("CUDA", add_cuda<scalar_t>);
@@ -237,6 +254,7 @@ REGISTER_VECTOR_ACCUMULATE_BACKEND("CUDA", accumulate_cuda<scalar_t>);
 REGISTER_VECTOR_SUB_BACKEND("CUDA", sub_cuda<scalar_t>);
 REGISTER_VECTOR_MUL_BACKEND("CUDA", (mul_cuda<scalar_t, scalar_t>));
 REGISTER_VECTOR_DIV_BACKEND("CUDA", div_cuda<scalar_t>);
+REGISTER_VECTOR_INV_BACKEND("CUDA", inv_cuda<scalar_t>);
 REGISTER_SCALAR_MUL_VEC_BACKEND("CUDA", (mul_scalar_cuda<scalar_t>));
 REGISTER_SCALAR_ADD_VEC_BACKEND("CUDA", (add_scalar_cuda<scalar_t>));
 REGISTER_SCALAR_SUB_VEC_BACKEND("CUDA", (sub_scalar_cuda<scalar_t>));

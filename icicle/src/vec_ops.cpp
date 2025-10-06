@@ -112,6 +112,22 @@ namespace icicle {
     return CONCAT_EXPAND(ICICLE_FFI_PREFIX, vector_div)(vec_a, vec_b, size, &config, output);
   }
 
+  /*********************************** INV ***********************************/
+  ICICLE_DISPATCHER_INST(VectorInvDispatcher, vector_inv, VectorReduceOpImpl);
+
+  extern "C" eIcicleError CONCAT_EXPAND(ICICLE_FFI_PREFIX, vector_inv)(
+    const scalar_t* vec_a, uint64_t size, const VecOpsConfig* config, scalar_t* output)
+  {
+    return VectorInvDispatcher::execute(vec_a, size, *config, output);
+  }
+
+  template <>
+  eIcicleError
+  vector_inv(const scalar_t* vec_a, uint64_t size, const VecOpsConfig& config, scalar_t* output)
+  {
+    return CONCAT_EXPAND(ICICLE_FFI_PREFIX, vector_inv)(vec_a, size, &config, output);
+  }
+
   /*********************************** (Scalar + Vector) ELEMENT WISE ***********************************/
   ICICLE_DISPATCHER_INST(ScalarAddDispatcher, scalar_add_vec, scalarVectorOpImpl);
 
