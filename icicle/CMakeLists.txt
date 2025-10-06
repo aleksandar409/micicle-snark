@@ -30,6 +30,7 @@ option(VULKAN_BACKEND "Branch/commit to pull for VULKAN backend or `local` if un
 option(NTT "Build NTT" ON)
 option(MSM "Build MSM" ON)
 option(G2 "Build G2 MSM" ON)
+option(GATEOPS "Build gateops" ON)
 
 # address sanitizer
 if(SANITIZE)

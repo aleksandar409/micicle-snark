@@ -45,6 +45,11 @@ if (FIELD)
             src/ntt/mixed_radix_ntt.cu
         )
     endif()
+    if(GATEOPS)
+        target_sources(icicle_cuda_field PRIVATE
+            src/field/cuda_gate_ops.cu
+        )
+    endif()
     target_include_directories(icicle_cuda_field PRIVATE include)
     set_target_properties(icicle_cuda_field PROPERTIES OUTPUT_NAME "icicle_backend_cuda_field_${FIELD}")
     target_include_directories(icicle_cuda_field PRIVATE ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES})
