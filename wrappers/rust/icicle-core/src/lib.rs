@@ -4,6 +4,7 @@ pub mod msm;
 pub mod ntt;
 pub mod pairing;
 pub mod vec_ops;
+pub mod gate_ops;
 
 #[doc(hidden)]
 pub mod tests;
