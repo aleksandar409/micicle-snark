@@ -68,30 +68,30 @@ cudaError_t gate_op(
         allocate_and_copy_to_device(previous_value, num_elements * sizeof(E), cuda_stream);
 
     // Allocate device memory for integer arrays
-    uint32_t* d_calc_types = allocate_and_copy_to_device(calc_types, 
+    uint32_t* d_calc_types = allocate_and_copy_to_device(const_cast<uint32_t*>(calc_types), 
         num_calculations * sizeof(uint32_t), cuda_stream);
-    uint32_t* d_targets = allocate_and_copy_to_device(targets, 
+    uint32_t* d_targets = allocate_and_copy_to_device(const_cast<uint32_t*>(targets), 
         num_calculations * sizeof(uint32_t), cuda_stream);
-    uint32_t* d_value_types = allocate_and_copy_to_device(value_types, 
+    uint32_t* d_value_types = allocate_and_copy_to_device(const_cast<uint32_t*>(value_types), 
         num_calculations * 2 * sizeof(uint32_t), cuda_stream);
-    uint32_t* d_value_indices = allocate_and_copy_to_device(value_indices, 
+    uint32_t* d_value_indices = allocate_and_copy_to_device(const_cast<uint32_t*>(value_indices), 
         num_calculations * 4 * sizeof(uint32_t), cuda_stream);
     int32_t* d_rotations = config.is_rotations_on_device ? 
         const_cast<int32_t*>(rotations) : 
-        allocate_and_copy_to_device(rotations, num_rotations * sizeof(int32_t), cuda_stream);
+        allocate_and_copy_to_device(const_cast<int32_t*>(rotations), num_rotations * sizeof(int32_t), cuda_stream);
     
     uint32_t* d_horner_value_types = config.is_horners_on_device ? 
         const_cast<uint32_t*>(horner_value_types) : 
-        allocate_and_copy_to_device(horner_value_types, num_horner * sizeof(uint32_t), cuda_stream);
+        allocate_and_copy_to_device(const_cast<uint32_t*>(horner_value_types), num_horner * sizeof(uint32_t), cuda_stream);
     uint32_t* d_horner_value_indices = config.is_horners_on_device ? 
         const_cast<uint32_t*>(horner_value_indices) : 
-        allocate_and_copy_to_device(horner_value_indices, num_horner * 2 * sizeof(uint32_t), cuda_stream);
+        allocate_and_copy_to_device(const_cast<uint32_t*>(horner_value_indices), num_horner * 2 * sizeof(uint32_t), cuda_stream);
     uint32_t* d_horner_offsets = config.is_horners_on_device ? 
         const_cast<uint32_t*>(horner_offsets) : 
-        allocate_and_copy_to_device(horner_offsets, num_calculations * sizeof(uint32_t), cuda_stream);
+        allocate_and_copy_to_device(const_cast<uint32_t*>(horner_offsets), num_calculations * sizeof(uint32_t), cuda_stream);
     uint32_t* d_horner_sizes = config.is_horners_on_device ? 
         const_cast<uint32_t*>(horner_sizes) : 
-        allocate_and_copy_to_device(horner_sizes, num_calculations * sizeof(uint32_t), cuda_stream);
+        allocate_and_copy_to_device(const_cast<uint32_t*>(horner_sizes), num_calculations * sizeof(uint32_t), cuda_stream);
 
     // Allocate device memory for result
     E* d_result = config.is_result_on_device ? result : 
