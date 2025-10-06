@@ -236,7 +236,7 @@ __global__ void inv_kernel(const E* input, const E* unused, uint64_t size, E* re
 {
   uint64_t tid = blockIdx.x * blockDim.x + threadIdx.x;
   if (tid < size) { 
-    result[tid] = input[tid].inverse(); 
+    result[tid] = E::inverse(input[tid]); 
   }
 }
 
