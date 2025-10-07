@@ -158,7 +158,7 @@ cudaError_t gate_op(
     return CHK_LAST();
 }
 
-template <typename E, void (*Kernel)(const E*, uint32_t, const E*, uint32_t, const E*, uint32_t, const E*, uint32_t, const E*, uint32_t, const E*, uint32_t, const E*, uint32_t, const E*, const E*, uint32_t, uint32_t, uint32_t, E*)>
+template <typename E>
 cudaError_t lookup_op(
     const E* table_values, uint32_t num_table_values,
     const E* inputs_prods, uint32_t num_inputs_prods,
@@ -225,7 +225,7 @@ cudaError_t lookup_op(
     uint64_t num_threads = MAX_THREADS_PER_BLOCK;
     uint64_t num_blocks = (num_elements + num_threads - 1) / num_threads;
     
-    Kernel<<<num_blocks, num_threads, 0, cuda_stream>>>(
+    lookups_constraint_kernel<<<num_blocks, num_threads, 0, cuda_stream>>>(
         d_table_values, num_table_values,
         d_inputs_prods, num_inputs_prods,
         d_inputs_inv_sums, num_inputs_inv_sums,
@@ -477,7 +477,7 @@ eIcicleError lookups_constraint_cuda(
     const LookupConfig& config, 
     E* result)
 {
-    cudaError_t err = lookup_op<E, lookups_constraint_kernel>(
+    cudaError_t err = lookup_op<E>(
         lookup_data.table_values, lookup_data.num_table_values,
         lookup_data.inputs_prods, lookup_data.num_inputs_prods,
         lookup_data.inputs_inv_sums, lookup_data.num_inputs_inv_sums,
