@@ -40,24 +40,24 @@ cudaError_t gate_op(
     // Allocate device memory for inputs
     E* d_fixed = config.is_fixed_on_device ? 
         const_cast<E*>(fixed) : 
-        allocate_and_copy_to_device(fixed, num_fixed_columns * num_fixed_rows * sizeof(E), cuda_stream);
+        const_cast<E*>(allocate_and_copy_to_device(fixed, num_fixed_columns * num_fixed_rows * sizeof(E), cuda_stream));
     
     E* d_advice = config.is_advice_on_device ? 
         const_cast<E*>(advice) : 
-        allocate_and_copy_to_device(advice, num_advice_columns * num_advice_rows * sizeof(E), cuda_stream);
+        const_cast<E*>(allocate_and_copy_to_device(advice, num_advice_columns * num_advice_rows * sizeof(E), cuda_stream));
     
     E* d_instance = config.is_instance_on_device ? 
         const_cast<E*>(instance) : 
-        allocate_and_copy_to_device(instance, num_instance_columns * num_instance_rows * sizeof(E), cuda_stream);
+        const_cast<E*>(allocate_and_copy_to_device(instance, num_instance_columns * num_instance_rows * sizeof(E), cuda_stream));
     
     E* d_challenges = config.is_challenges_on_device ? 
         const_cast<E*>(challenges) : 
-        allocate_and_copy_to_device(challenges, num_challenges * sizeof(E), cuda_stream);
+        const_cast<E*>(allocate_and_copy_to_device(challenges, num_challenges * sizeof(E), cuda_stream));
     
-    E* d_beta = allocate_and_copy_to_device(beta, sizeof(E), cuda_stream);
-    E* d_gamma = allocate_and_copy_to_device(gamma, sizeof(E), cuda_stream);
-    E* d_theta = allocate_and_copy_to_device(theta, sizeof(E), cuda_stream);
-    E* d_y = allocate_and_copy_to_device(y, sizeof(E), cuda_stream);
+    E* d_beta = const_cast<E*>(allocate_and_copy_to_device(beta, sizeof(E), cuda_stream));
+    E* d_gamma = const_cast<E*>(allocate_and_copy_to_device(gamma, sizeof(E), cuda_stream));
+    E* d_theta = const_cast<E*>(allocate_and_copy_to_device(theta, sizeof(E), cuda_stream));
+    E* d_y = const_cast<E*>(allocate_and_copy_to_device(y, sizeof(E), cuda_stream));
     
     E* d_constants = config.is_constants_on_device ? 
         const_cast<E*>(constants) : 
