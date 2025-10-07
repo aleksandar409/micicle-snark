@@ -179,43 +179,43 @@ cudaError_t lookup_op(
     // Allocate device memory for inputs
     E* d_table_values = config.is_table_values_on_device ? 
         const_cast<E*>(table_values) : 
-        allocate_and_copy_to_device(table_values, num_table_values * sizeof(E), cuda_stream);
+        const_cast<E*>(allocate_and_copy_to_device(table_values, num_table_values * sizeof(E), cuda_stream));
     
     E* d_inputs_prods = config.is_inputs_prods_on_device ? 
         const_cast<E*>(inputs_prods) : 
-        allocate_and_copy_to_device(inputs_prods, num_inputs_prods * sizeof(E), cuda_stream);
+        const_cast<E*>(allocate_and_copy_to_device(inputs_prods, num_inputs_prods * sizeof(E), cuda_stream));
     
     E* d_inputs_inv_sums = config.is_inputs_inv_sums_on_device ? 
         const_cast<E*>(inputs_inv_sums) : 
-        allocate_and_copy_to_device(inputs_inv_sums, num_inputs_inv_sums * sizeof(E), cuda_stream);
+        const_cast<E*>(allocate_and_copy_to_device(inputs_inv_sums, num_inputs_inv_sums * sizeof(E), cuda_stream));
     
     E* d_phi_coset = config.is_coset_on_device ? 
         const_cast<E*>(phi_coset) : 
-        allocate_and_copy_to_device(phi_coset, num_phi_coset * sizeof(E), cuda_stream);
+        const_cast<E*>(allocate_and_copy_to_device(phi_coset, num_phi_coset * sizeof(E), cuda_stream));
     
     E* d_m_coset = config.is_coset_on_device ? 
         const_cast<E*>(m_coset) : 
-        allocate_and_copy_to_device(m_coset, num_m_coset * sizeof(E), cuda_stream);
+        const_cast<E*>(allocate_and_copy_to_device(m_coset, num_m_coset * sizeof(E), cuda_stream));
     
     E* d_l0 = config.is_l_on_device ? 
         const_cast<E*>(l0) : 
-        allocate_and_copy_to_device(l0, num_l0 * sizeof(E), cuda_stream);
+        const_cast<E*>(allocate_and_copy_to_device(l0, num_l0 * sizeof(E), cuda_stream));
     
     E* d_l_last = config.is_l_on_device ? 
         const_cast<E*>(l_last) : 
-        allocate_and_copy_to_device(l_last, num_l_last * sizeof(E), cuda_stream);
+        const_cast<E*>(allocate_and_copy_to_device(l_last, num_l_last * sizeof(E), cuda_stream));
     
     E* d_l_active_row = config.is_l_on_device ? 
         const_cast<E*>(l_active_row) : 
-        allocate_and_copy_to_device(l_active_row, num_l_active_row * sizeof(E), cuda_stream);
+        const_cast<E*>(allocate_and_copy_to_device(l_active_row, num_l_active_row * sizeof(E), cuda_stream));
     
     E* d_y = config.is_y_on_device ? 
         const_cast<E*>(y) : 
-        allocate_and_copy_to_device(y, sizeof(E), cuda_stream);
+        const_cast<E*>(allocate_and_copy_to_device(y, sizeof(E), cuda_stream));
     
     E* d_previous_value = config.is_previous_value_on_device ? 
         const_cast<E*>(previous_value) : 
-        allocate_and_copy_to_device(previous_value, num_elements * sizeof(E), cuda_stream);
+        const_cast<E*>(allocate_and_copy_to_device(previous_value, num_elements * sizeof(E), cuda_stream));
 
     // Allocate device memory for result
     E* d_result = config.is_result_on_device ? result : 
