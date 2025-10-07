@@ -16,7 +16,7 @@ using namespace field_config;
 
 /*============================== Generic Gate Operation Template ==============================*/
 
-template <typename E, void (*Kernel)(const E*, uint32_t, uint32_t, const E*, uint32_t, uint32_t, const E*, uint32_t, uint32_t, const E*, uint32_t, const E*, const E*, const E*, const E*, const uint32_t*, const uint32_t*, const uint32_t*, const uint32_t*, const E*, uint32_t, const int32_t*, uint32_t, const E*, bool, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, const uint32_t*, const uint32_t*, const uint32_t*, const uint32_t*, uint32_t, E*, E*, uint32_t*)>
+template <typename E, void (*Kernel)(const E*, uint32_t, uint32_t, const E*, uint32_t, uint32_t, const E*, uint32_t, uint32_t, const E*, uint32_t, const E*, const E*, const E*, const E*, const uint32_t*, const uint32_t*, const uint32_t*, const uint32_t*, const E*, uint32_t, const int32_t*, uint32_t, const E*, bool, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, const uint32_t*, const uint32_t*, const uint32_t*, const uint32_t*, uint32_t, E*)>
 cudaError_t gate_op(
     const E* fixed, uint32_t num_fixed_columns, uint32_t num_fixed_rows,
     const E* advice, uint32_t num_advice_columns, uint32_t num_advice_rows,
@@ -121,9 +121,7 @@ cudaError_t gate_op(
         num_elements, rot_scale, i_size,
         d_horner_value_types, d_horner_value_indices,
         d_horner_offsets, d_horner_sizes, num_horner,
-        d_result,
-        nullptr,        // Not used - we'll use shared memory instead
-        nullptr         // Not used - we'll use shared memory instead
+        d_result
     );
 
     // Copy result back to host if needed
@@ -312,9 +310,7 @@ __global__ void gate_evaluation_kernel(
     const uint32_t* horner_offsets,
     const uint32_t* horner_sizes,
     uint32_t num_horner,
-    E* result,
-    E* global_intermediates,           // Per-thread intermediate storage
-    uint32_t* global_rotation_indices) // Per-thread rotation indices storage
+    E* result)
 {
     uint64_t idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= num_elements) return;
@@ -322,8 +318,11 @@ __global__ void gate_evaluation_kernel(
     // FIXED: Use shared memory with proper per-thread indexing WITHIN the block
     // Each block has its own shared memory, and each thread within the block gets its own slice
     extern __shared__ char shared_mem[];
-    E* block_intermediates = (E*)shared_mem;
-    uint32_t* block_rotation_indices = (uint32_t*)(block_intermediates + blockDim.x * num_intermediates);
+    
+    // Layout: [E intermediates for all threads] [uint32_t rotation_indices for all threads]
+    E* block_intermediates = reinterpret_cast<E*>(shared_mem);
+    uint32_t* block_rotation_indices = reinterpret_cast<uint32_t*>(
+        shared_mem + (blockDim.x * num_intermediates * sizeof(E)));
     
     // THIS thread's intermediates within the block's shared memory
     E* intermediates = &block_intermediates[threadIdx.x * num_intermediates];
