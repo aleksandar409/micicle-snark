@@ -97,20 +97,17 @@ cudaError_t gate_op(
     E* d_result = config.is_result_on_device ? result : 
         allocate_on_device<E>(num_elements * sizeof(E), cuda_stream);
 
-    // FIXED: Allocate per-thread intermediate storage in global memory
-    // Each thread needs num_intermediates * sizeof(E) bytes
-    E* d_global_intermediates = allocate_on_device<E>(num_elements * num_intermediates * sizeof(E), cuda_stream);
-    
-    // Allocate per-thread rotation indices storage
-    // Each thread needs num_rotations * sizeof(uint32_t) bytes
-    uint32_t* d_global_rotation_indices = allocate_on_device<uint32_t>(
-        num_elements * num_rotations * sizeof(uint32_t), cuda_stream);
+    // Calculate shared memory size per block
+    // Each block processes MAX_THREADS_PER_BLOCK elements in parallel
+    // Each thread needs: num_intermediates * sizeof(E) + num_rotations * sizeof(uint32_t)
+    size_t shared_mem_per_thread = (num_intermediates * sizeof(E)) + (num_rotations * sizeof(uint32_t));
+    size_t shared_mem_size = MAX_THREADS_PER_BLOCK * shared_mem_per_thread;
 
-    // Launch kernel WITHOUT shared memory (was causing race conditions)
+    // Launch kernel with shared memory (but properly sized per-block, not per-thread globally)
     uint64_t num_threads = MAX_THREADS_PER_BLOCK;
     uint64_t num_blocks = (num_elements + num_threads - 1) / num_threads;
     
-    Kernel<<<num_blocks, num_threads, 0, cuda_stream>>>(  // shared_mem_size = 0
+    Kernel<<<num_blocks, num_threads, shared_mem_size, cuda_stream>>>(
         d_fixed, num_fixed_columns, num_fixed_rows,
         d_advice, num_advice_columns, num_advice_rows,
         d_instance, num_instance_columns, num_instance_rows,
@@ -125,8 +122,8 @@ cudaError_t gate_op(
         d_horner_value_types, d_horner_value_indices,
         d_horner_offsets, d_horner_sizes, num_horner,
         d_result,
-        d_global_intermediates,        // Pass per-thread intermediate storage
-        d_global_rotation_indices      // Pass per-thread rotation storage
+        nullptr,        // Not used - we'll use shared memory instead
+        nullptr         // Not used - we'll use shared memory instead
     );
 
     // Copy result back to host if needed
@@ -135,10 +132,6 @@ cudaError_t gate_op(
             cudaMemcpyDeviceToHost, cuda_stream));
         CHK_IF_RETURN(cudaFreeAsync(d_result, cuda_stream));
     }
-
-    // Clean up per-thread storage
-    CHK_IF_RETURN(cudaFreeAsync(d_global_intermediates, cuda_stream));
-    CHK_IF_RETURN(cudaFreeAsync(d_global_rotation_indices, cuda_stream));
 
     // Clean up device memory
     if (!config.is_fixed_on_device) CHK_IF_RETURN(cudaFreeAsync(d_fixed, cuda_stream));
@@ -326,9 +319,15 @@ __global__ void gate_evaluation_kernel(
     uint64_t idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= num_elements) return;
 
-    // FIXED: Each thread gets its own slice of global memory (no race conditions!)
-    E* intermediates = &global_intermediates[idx * num_intermediates];
-    uint32_t* rotation_indices = &global_rotation_indices[idx * num_rotations];
+    // FIXED: Use shared memory with proper per-thread indexing WITHIN the block
+    // Each block has its own shared memory, and each thread within the block gets its own slice
+    extern __shared__ char shared_mem[];
+    E* block_intermediates = (E*)shared_mem;
+    uint32_t* block_rotation_indices = (uint32_t*)(block_intermediates + blockDim.x * num_intermediates);
+    
+    // THIS thread's intermediates within the block's shared memory
+    E* intermediates = &block_intermediates[threadIdx.x * num_intermediates];
+    uint32_t* rotation_indices = &block_rotation_indices[threadIdx.x * num_rotations];
 
     // Initialize THIS thread's intermediates to zero
     for (uint32_t i = 0; i < num_intermediates; i++) {
