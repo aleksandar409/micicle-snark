@@ -170,7 +170,7 @@ cudaError_t lookup_op(
     const E* l_active_row, uint32_t num_l_active_row,
     const E* y, const E* previous_value,
     uint32_t num_elements, uint32_t rot_scale, uint32_t i_size,
-    const LookupConfig& config, E* result)
+    E* result, const LookupConfig& config)
 {
     CHK_INIT_IF_RETURN();
 
@@ -488,7 +488,7 @@ eIcicleError lookups_constraint_cuda(
         lookup_data.l_active_row, lookup_data.num_l_active_row,
         lookup_data.y, lookup_data.previous_value,
         lookup_data.num_elements, lookup_data.rot_scale, lookup_data.i_size,
-        config, result
+        result, config
     );
     return translateCudaError(err);
 }
