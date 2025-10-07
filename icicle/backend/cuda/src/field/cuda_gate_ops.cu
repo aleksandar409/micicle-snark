@@ -97,14 +97,20 @@ cudaError_t gate_op(
     E* d_result = config.is_result_on_device ? result : 
         allocate_on_device<E>(num_elements * sizeof(E), cuda_stream);
 
-    // Calculate shared memory size needed for intermediates and rotation indices
-    size_t shared_mem_size = (num_intermediates * sizeof(E)) + (num_rotations * sizeof(uint32_t));
+    // FIXED: Allocate per-thread intermediate storage in global memory
+    // Each thread needs num_intermediates * sizeof(E) bytes
+    E* d_global_intermediates = allocate_on_device<E>(num_elements * num_intermediates * sizeof(E), cuda_stream);
+    
+    // Allocate per-thread rotation indices storage
+    // Each thread needs num_rotations * sizeof(uint32_t) bytes
+    uint32_t* d_global_rotation_indices = allocate_on_device<uint32_t>(
+        num_elements * num_rotations * sizeof(uint32_t), cuda_stream);
 
-    // Launch kernel
+    // Launch kernel WITHOUT shared memory (was causing race conditions)
     uint64_t num_threads = MAX_THREADS_PER_BLOCK;
     uint64_t num_blocks = (num_elements + num_threads - 1) / num_threads;
     
-    Kernel<<<num_blocks, num_threads, shared_mem_size, cuda_stream>>>(
+    Kernel<<<num_blocks, num_threads, 0, cuda_stream>>>(  // shared_mem_size = 0
         d_fixed, num_fixed_columns, num_fixed_rows,
         d_advice, num_advice_columns, num_advice_rows,
         d_instance, num_instance_columns, num_instance_rows,
@@ -118,7 +124,9 @@ cudaError_t gate_op(
         num_elements, rot_scale, i_size,
         d_horner_value_types, d_horner_value_indices,
         d_horner_offsets, d_horner_sizes, num_horner,
-        d_result
+        d_result,
+        d_global_intermediates,        // Pass per-thread intermediate storage
+        d_global_rotation_indices      // Pass per-thread rotation storage
     );
 
     // Copy result back to host if needed
@@ -127,6 +135,10 @@ cudaError_t gate_op(
             cudaMemcpyDeviceToHost, cuda_stream));
         CHK_IF_RETURN(cudaFreeAsync(d_result, cuda_stream));
     }
+
+    // Clean up per-thread storage
+    CHK_IF_RETURN(cudaFreeAsync(d_global_intermediates, cuda_stream));
+    CHK_IF_RETURN(cudaFreeAsync(d_global_rotation_indices, cuda_stream));
 
     // Clean up device memory
     if (!config.is_fixed_on_device) CHK_IF_RETURN(cudaFreeAsync(d_fixed, cuda_stream));
@@ -307,22 +319,23 @@ __global__ void gate_evaluation_kernel(
     const uint32_t* horner_offsets,
     const uint32_t* horner_sizes,
     uint32_t num_horner,
-    E* result)
+    E* result,
+    E* global_intermediates,           // Per-thread intermediate storage
+    uint32_t* global_rotation_indices) // Per-thread rotation indices storage
 {
     uint64_t idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= num_elements) return;
 
-    // Allocate shared memory for intermediates and rotation indices
-    extern __shared__ char shared_mem[];
-    E* intermediates = (E*)shared_mem;
-    uint32_t* rotation_indices = (uint32_t*)(intermediates + num_intermediates);
+    // FIXED: Each thread gets its own slice of global memory (no race conditions!)
+    E* intermediates = &global_intermediates[idx * num_intermediates];
+    uint32_t* rotation_indices = &global_rotation_indices[idx * num_rotations];
 
-    // Initialize intermediates to zero
+    // Initialize THIS thread's intermediates to zero
     for (uint32_t i = 0; i < num_intermediates; i++) {
         intermediates[i] = E::zero();
     }
 
-    // Precompute rotation indices for this element
+    // Precompute THIS thread's rotation indices
     for (uint32_t rot_idx = 0; rot_idx < num_rotations; rot_idx++) {
         int rot = rotations[rot_idx];
         rotation_indices[rot_idx] = 
