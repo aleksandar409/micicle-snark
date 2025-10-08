@@ -113,13 +113,37 @@ cudaError_t gate_op(
     
     uint64_t num_threads = std::min((uint64_t)MAX_THREADS_PER_BLOCK, max_threads_by_shared_mem);
     
-    // Ensure at least 32 threads (1 warp) for efficiency
+    // Ensure at least 32 threads (1 warp) for efficiency, but check if it fits
     if (num_threads < 32) {
-        num_threads = 32;
+        // Check if 32 threads would exceed shared memory limit
+        size_t required_shared_mem = 32 * shared_mem_per_thread;
+        if (required_shared_mem <= max_shared_mem) {
+            num_threads = 32;
+        } else {
+            // Even 1 warp doesn't fit - use minimum possible
+            num_threads = max_threads_by_shared_mem > 0 ? max_threads_by_shared_mem : 1;
+        }
     }
     
     size_t shared_mem_size = num_threads * shared_mem_per_thread;
+    
+    // Validate shared memory size before kernel launch
+    if (shared_mem_size > device_prop.sharedMemPerBlock) {
+        // Shared memory too large - return error
+        return cudaErrorInvalidConfiguration;
+    }
+    
     uint64_t num_blocks = (num_elements + num_threads - 1) / num_threads;
+    
+    // Validate grid dimensions
+    if (num_blocks > device_prop.maxGridSize[0]) {
+        // Too many blocks - this shouldn't happen for reasonable circuits
+        return cudaErrorInvalidConfiguration;
+    }
+    
+    // Debug info to help diagnose issues
+    printf("Gate eval: threads=%lu, blocks=%lu, shared_mem=%zu bytes (max=%zu), intermediates=%u, per_thread=%zu\n",
+           num_threads, num_blocks, shared_mem_size, max_shared_mem, num_intermediates, shared_mem_per_thread);
     
     Kernel<<<num_blocks, num_threads, shared_mem_size, cuda_stream>>>(
         d_fixed, num_fixed_columns, num_fixed_rows,
@@ -137,6 +161,9 @@ cudaError_t gate_op(
         d_horner_offsets, d_horner_sizes, num_horner,
         d_result
     );
+    
+    // Check for kernel launch errors immediately
+    CHK_IF_RETURN(cudaGetLastError());
 
     // Copy result back to host if needed
     if (!config.is_result_on_device) {
