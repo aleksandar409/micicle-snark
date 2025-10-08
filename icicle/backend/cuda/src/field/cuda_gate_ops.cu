@@ -97,14 +97,28 @@ cudaError_t gate_op(
     E* d_result = config.is_result_on_device ? result : 
         allocate_on_device<E>(num_elements * sizeof(E), cuda_stream);
 
-    // Calculate shared memory size per block
-    // Each block processes MAX_THREADS_PER_BLOCK elements in parallel
-    // Each thread needs: num_intermediates * sizeof(E) + num_rotations * sizeof(uint32_t)
-    size_t shared_mem_per_thread = (num_intermediates * sizeof(E)) + (num_rotations * sizeof(uint32_t));
-    size_t shared_mem_size = MAX_THREADS_PER_BLOCK * shared_mem_per_thread;
-
-    // Launch kernel with shared memory (but properly sized per-block, not per-thread globally)
-    uint64_t num_threads = MAX_THREADS_PER_BLOCK;
+    // Strategy: Only use shared memory for intermediates (the critical part)
+    // Rotation indices will be computed on-the-fly to save shared memory
+    size_t shared_mem_per_thread = num_intermediates * sizeof(E);
+    
+    // Query device for shared memory limit
+    int device_id;
+    cudaGetDevice(&device_id);
+    cudaDeviceProp device_prop;
+    cudaGetDeviceProperties(&device_prop, device_id);
+    
+    // Calculate how many threads we can support with shared memory
+    size_t max_shared_mem = (size_t)(device_prop.sharedMemPerBlock * 0.9);
+    uint64_t max_threads_by_shared_mem = max_shared_mem / shared_mem_per_thread;
+    
+    uint64_t num_threads = std::min((uint64_t)MAX_THREADS_PER_BLOCK, max_threads_by_shared_mem);
+    
+    // Ensure at least 32 threads (1 warp) for efficiency
+    if (num_threads < 32) {
+        num_threads = 32;
+    }
+    
+    size_t shared_mem_size = num_threads * shared_mem_per_thread;
     uint64_t num_blocks = (num_elements + num_threads - 1) / num_threads;
     
     Kernel<<<num_blocks, num_threads, shared_mem_size, cuda_stream>>>(
@@ -315,33 +329,27 @@ __global__ void gate_evaluation_kernel(
     uint64_t idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= num_elements) return;
 
-    // FIXED: Use shared memory with proper per-thread indexing WITHIN the block
-    // Each block has its own shared memory, and each thread within the block gets its own slice
+    // FIXED: Use shared memory ONLY for intermediates (per-thread within block)
+    // Rotation indices are computed on-the-fly to save shared memory
     extern __shared__ char shared_mem[];
-    
-    // Layout: [E intermediates for all threads] [uint32_t rotation_indices for all threads]
     E* block_intermediates = reinterpret_cast<E*>(shared_mem);
-    uint32_t* block_rotation_indices = reinterpret_cast<uint32_t*>(
-        shared_mem + (blockDim.x * num_intermediates * sizeof(E)));
     
     // THIS thread's intermediates within the block's shared memory
     E* intermediates = &block_intermediates[threadIdx.x * num_intermediates];
-    uint32_t* rotation_indices = &block_rotation_indices[threadIdx.x * num_rotations];
 
     // Initialize THIS thread's intermediates to zero
     for (uint32_t i = 0; i < num_intermediates; i++) {
         intermediates[i] = E::zero();
     }
 
-    // Precompute THIS thread's rotation indices
-    for (uint32_t rot_idx = 0; rot_idx < num_rotations; rot_idx++) {
-        int rot = rotations[rot_idx];
-        rotation_indices[rot_idx] = 
-            ((idx + (rot * rot_scale)) % i_size + i_size) % i_size;
-    }
+    // Helper function to compute rotation index on-the-fly
+    auto get_rotation_idx = [&](size_t rotation_index) -> size_t {
+        int rot = rotations[rotation_index];
+        return ((idx + (rot * rot_scale)) % i_size + i_size) % i_size;
+    };
 
     auto get_value = [&](int source_type, size_t column_index, size_t rotation_index) -> E {
-        size_t row = rotation_indices[rotation_index];
+        size_t row = get_rotation_idx(rotation_index);
         switch (source_type) {
             case 0: return constants[column_index];
             case 1: return intermediates[column_index];
