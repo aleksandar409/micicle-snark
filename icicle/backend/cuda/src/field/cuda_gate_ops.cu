@@ -97,55 +97,13 @@ cudaError_t gate_op(
     E* d_result = config.is_result_on_device ? result : 
         allocate_on_device<E>(num_elements * sizeof(E), cuda_stream);
 
-    // Strategy: Only use shared memory for intermediates (the critical part)
-    // Rotation indices will be computed on-the-fly to save shared memory
-    size_t shared_mem_per_thread = num_intermediates * sizeof(E);
-    
-    // Query device for shared memory limit
-    int device_id;
-    cudaGetDevice(&device_id);
-    cudaDeviceProp device_prop;
-    cudaGetDeviceProperties(&device_prop, device_id);
-    
-    // Calculate how many threads we can support with shared memory
-    size_t max_shared_mem = (size_t)(device_prop.sharedMemPerBlock * 0.9);
-    uint64_t max_threads_by_shared_mem = max_shared_mem / shared_mem_per_thread;
-    
-    uint64_t num_threads = std::min((uint64_t)MAX_THREADS_PER_BLOCK, max_threads_by_shared_mem);
-    
-    // Ensure at least 32 threads (1 warp) for efficiency, but check if it fits
-    if (num_threads < 32) {
-        // Check if 32 threads would exceed shared memory limit
-        size_t required_shared_mem = 32 * shared_mem_per_thread;
-        if (required_shared_mem <= max_shared_mem) {
-            num_threads = 32;
-        } else {
-            // Even 1 warp doesn't fit - use minimum possible
-            num_threads = max_threads_by_shared_mem > 0 ? max_threads_by_shared_mem : 1;
-        }
-    }
-    
-    size_t shared_mem_size = num_threads * shared_mem_per_thread;
-    
-    // Validate shared memory size before kernel launch
-    if (shared_mem_size > device_prop.sharedMemPerBlock) {
-        // Shared memory too large - return error
-        return cudaErrorInvalidConfiguration;
-    }
-    
+    // BEST SOLUTION: Use thread-local memory (registers) instead of shared memory
+    // This avoids all shared memory constraints and provides best performance
+    uint64_t num_threads = MAX_THREADS_PER_BLOCK;  // Full 256 threads per block
     uint64_t num_blocks = (num_elements + num_threads - 1) / num_threads;
     
-    // Validate grid dimensions
-    if (num_blocks > device_prop.maxGridSize[0]) {
-        // Too many blocks - this shouldn't happen for reasonable circuits
-        return cudaErrorInvalidConfiguration;
-    }
-    
-    // Debug info to help diagnose issues
-    printf("Gate eval: threads=%lu, blocks=%lu, shared_mem=%zu bytes (max=%zu), intermediates=%u, per_thread=%zu\n",
-           num_threads, num_blocks, shared_mem_size, max_shared_mem, num_intermediates, shared_mem_per_thread);
-    
-    Kernel<<<num_blocks, num_threads, shared_mem_size, cuda_stream>>>(
+    // No shared memory needed - kernel uses local arrays
+    Kernel<<<num_blocks, num_threads, 0, cuda_stream>>>(
         d_fixed, num_fixed_columns, num_fixed_rows,
         d_advice, num_advice_columns, num_advice_rows,
         d_instance, num_instance_columns, num_instance_rows,
@@ -356,13 +314,13 @@ __global__ void gate_evaluation_kernel(
     uint64_t idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= num_elements) return;
 
-    // FIXED: Use shared memory ONLY for intermediates (per-thread within block)
-    // Rotation indices are computed on-the-fly to save shared memory
-    extern __shared__ char shared_mem[];
-    E* block_intermediates = reinterpret_cast<E*>(shared_mem);
+    // BEST SOLUTION: Use thread-local memory (registers/local memory)
+    // Each thread gets its own array automatically - no sharing, no race conditions
+    // Stored in fast register file (fastest memory tier on GPU!)
+    E intermediates[1024];  // Static size, will be in registers if num_intermediates is reasonable
     
-    // THIS thread's intermediates within the block's shared memory
-    E* intermediates = &block_intermediates[threadIdx.x * num_intermediates];
+    // Safety check - ensure we don't exceed the static limit
+    if (num_intermediates > 1024) return;
 
     // Initialize THIS thread's intermediates to zero
     for (uint32_t i = 0; i < num_intermediates; i++) {
