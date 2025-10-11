@@ -105,11 +105,13 @@ fn calc_witness_from_cached_data(
     
     // Since we only support U254 case, we can directly use the nodes
     let result = calc_witness_typed(nodes, inputs, input_mapping, signals)?;
+
+    let start = std::time::Instant::now();
     let vec_witness: Vec<FieldElement<32>> = result
         .iter()
         .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
         .collect();
-    
+    println!("      Cached witness calculated mapping in {:?}", start.elapsed());
     // println!("⚡ Cached witness calculation completed in {:?}", start.elapsed());
     Ok(wtns_from_witness2(vec_witness, nodes.prime()))
 }
@@ -120,18 +122,19 @@ fn calc_witness_typed<T: FieldOps, NS: NodesStorage>(
     nodes: &Nodes<T, NS>, inputs: &str, input_mapping: &InputSignalsInfo,
     signals: &[usize]) -> Result<Vec<T>, Box<dyn std::error::Error>> {
 
-    // let start = std::time::Instant::now();
+    let start = std::time::Instant::now();
     let inputs = deserialize_inputs2(
         inputs.as_bytes(), &nodes.ff)?;
-    // println!("Inputs deserialized in {:?}", start.elapsed());
-    // let start = std::time::Instant::now();
+    println!("      Inputs deserialized in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
+
     let inputs = create_inputs(&inputs, input_mapping)?;
-    // println!("Inputs created in {:?}", start.elapsed());
-    // let start = std::time::Instant::now();
+    println!("      Inputs created in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
     let result = evaluate(
         &nodes.ff, &nodes.nodes, &inputs, signals,
         &nodes.constants);
-    // println!("Witness evaluated in {:?}", start.elapsed());
+    println!("      Witness evaluated in {:?}", start.elapsed());
     Ok(result)
 }
 
@@ -256,6 +259,7 @@ pub fn deserialize_inputs2<T: FieldOps>(
 pub fn wtns_from_witness2<const FS: usize, T: FieldOps>(
     witness: Vec<FieldElement<FS>>, prime: T) -> Vec<u8> {
 
+    let start = std::time::Instant::now();
     let mut buf = Vec::new();
     let m: [u8; FS] = prime.to_le_bytes().as_slice().try_into().unwrap();
     let mut wtns_f = wtns_file::WtnsFile::from_vec(witness, m.into());
@@ -263,6 +267,7 @@ pub fn wtns_from_witness2<const FS: usize, T: FieldOps>(
     // We write into the buffer, so we should not have any errors here.
     // Panic in case of out of memory is fine.
     wtns_f.write(&mut buf).unwrap();
+    println!("      Wtns file written in {:?}", start.elapsed());
     buf
 }
 
