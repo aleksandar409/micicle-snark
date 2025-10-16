@@ -262,31 +262,31 @@ async fn run_command_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::E
     
     match command {
         Some(Command::Prove { system, witness, zkey, proof, public, device }) => {
-            println!("Generating proof...");
+            // println!("Generating proof...");
             match system {
                 ProofSystem::Groth16 => {
                     groth16_prove(&witness, &zkey, &proof, &public, &device, &mut cache_manager)?;
-                    println!("Proof generated successfully!");
-                    println!("Proof saved to: {}", proof);
-                    println!("Public inputs saved to: {}", public);
+                    // println!("Proof generated successfully!");
+                    // println!("Proof saved to: {}", proof);
+                    // println!("Public inputs saved to: {}", public);
                 }
             }
         }
         Some(Command::Verify { system, proof, public, vk }) => {
-            println!("Verifying proof...");
+            // println!("Verifying proof...");
             match system {
                 ProofSystem::Groth16 => {
                     groth16_verify(&proof, &public, &vk)?;
-                    println!("Proof verification completed!");
+                    // println!("Proof verification completed!");
                 }
             }
         }
         Some(Command::CalcWitness { circuit, inputs, output }) => {
-            println!("Calculating witness...");
+            // println!("Calculating witness...");
             let witness_result = calc_witness_from_files(&circuit, &inputs)?;
             std::fs::write(&output, &witness_result.witness_data)?;
-            println!("Witness calculated successfully!");
-            println!("Witness saved to: {}", output);
+            // println!("Witness calculated successfully!");
+            // println!("Witness saved to: {}", output);
         }
         Some(Command::ProveFromCircuit { 
             system, 
@@ -297,17 +297,17 @@ async fn run_command_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::E
             public, 
             device 
         }) => {
-            println!("Calculating witness and generating proof...");
+            // println!("Calculating witness and generating proof...");
             let total_start = std::time::Instant::now();
             
             // Step 0: Load CUDA backend early for full GPU acceleration
-            println!("Loading {} backend for full GPU acceleration...", device);
-            let start = std::time::Instant::now();
+            // println!("Loading {} backend for full GPU acceleration...", device);
+            // let start = std::time::Instant::now();
             try_load_and_set_backend_device(&device);
-            println!("Backend loaded successfully! in {:?}", start.elapsed());
+            // println!("Backend loaded successfully! in {:?}", start.elapsed());
             
             // Step 1: Calculate witness in memory
-            let start = std::time::Instant::now();
+            // let start = std::time::Instant::now();
             let witness_result = match calc_witness_from_files(&circuit, &inputs) {
                 Ok(result) => result,
                 Err(e) => {
@@ -316,10 +316,10 @@ async fn run_command_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::E
                 }
             };
             
-            println!("Witness calculation completed! Size: {} bytes, in {:?}", witness_result.witness_data.len(), start.elapsed());
+            // println!("Witness calculation completed! Size: {} bytes, in {:?}", witness_result.witness_data.len(), start.elapsed());
             
             // Step 2: Prove directly from witness data in memory
-            let start = std::time::Instant::now();
+            // let start = std::time::Instant::now();
             match system {
                 ProofSystem::Groth16 => {
                     match groth16_prove_from_witness_data(
@@ -332,9 +332,9 @@ async fn run_command_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::E
                     ) {
                         Ok(_) => {
                             let total_time = total_start.elapsed().as_secs_f64() * 1000.0;
-                            println!("Proof generation completed successfully! in {:?}", start.elapsed());
-                            println!("Proof saved to: {}", proof);
-                            println!("Public inputs saved to: {}", public);
+                            // println!("Proof generation completed successfully! in {:?}", start.elapsed());
+                            // println!("Proof saved to: {}", proof);
+                            // println!("Public inputs saved to: {}", public);
                             println!("Total time: {:.2}ms", total_time);
                         }
                         Err(e) => {
@@ -352,7 +352,7 @@ async fn run_command_mode(args: Vec<String>) -> Result<(), Box<dyn std::error::E
             // Generate config file
             let config_path = std::path::PathBuf::from("icicle-snark-config.json");
             config::ServiceConfig::generate_example(&config_path)?;
-            println!("Example config file generated: icicle-snark-config.json");
+            // println!("Example config file generated: icicle-snark-config.json");
         }
         None => {
             Command::print_help();
@@ -386,14 +386,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let command = input.trim();
 
         if command.is_empty() {
-            println!("COMMAND_EMPTY");
-            println!("COMMAND_COMPLETED");
+            // println!("COMMAND_EMPTY");
+            // println!("COMMAND_COMPLETED");
             continue;
         }
 
         if command.eq_ignore_ascii_case("exit") {
-            println!("COMMAND_EXIT");
-            println!("COMMAND_COMPLETED");
+            // println!("COMMAND_EXIT");
+            // println!("COMMAND_COMPLETED");
             break;
         }
 
@@ -417,7 +417,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     )
                     .unwrap(),
                 }
-                println!("COMMAND_COMPLETED");
+                // println!("COMMAND_COMPLETED");
             }
             Some(Command::Verify { system, proof, public, vk }) => {
                 match system {
@@ -428,13 +428,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     )
                     .unwrap(),
                 }
-                println!("COMMAND_COMPLETED");
+                // println!("COMMAND_COMPLETED");
             }
             Some(Command::CalcWitness { circuit, inputs, output }) => {
-                println!("Calculating witness...");
-                println!("Circuit: {}", circuit);
-                println!("Inputs: {}", inputs);
-                println!("Output: {}", output);
+                // println!("Calculating witness...");
+                // println!("Circuit: {}", circuit);
+                // println!("Inputs: {}", inputs);
+                // println!("Output: {}", output);
                 
                 match calc_witness_from_files(&circuit, &inputs) {
                     Ok(result) => {
@@ -442,9 +442,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         std::fs::write(&output, &result.witness_data)
                             .expect("Failed to write witness file");
                         
-                        println!("Witness calculation completed successfully!");
-                        println!("Witness data size: {} bytes", result.witness_data.len());
-                        println!("Witness saved to: {}", output);
+                        // println!("Witness calculation completed successfully!");
+                        // println!("Witness data size: {} bytes", result.witness_data.len());
+                        // println!("Witness saved to: {}", output);
                     }
                     Err(e) => {
                         eprintln!("Witness calculation failed: {}", e);
@@ -461,30 +461,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 public, 
                 device 
             }) => {
-                println!("Calculating witness and generating proof...");
+                // println!("Calculating witness and generating proof...");
                 let total_start = std::time::Instant::now();
                 
                 // Step 0: Load CUDA backend early for full GPU acceleration
-                println!("Loading {} backend for full GPU acceleration...", device);
-                let start = std::time::Instant::now();
+                // println!("Loading {} backend for full GPU acceleration...", device);
+                // let start = std::time::Instant::now();
                 try_load_and_set_backend_device(&device);
-                println!("Backend loaded successfully! in {:?}", start.elapsed());
+                // println!("Backend loaded successfully! in {:?}", start.elapsed());
                 
                 // Step 1: Calculate witness in memory
-                let start = std::time::Instant::now();
+                // let start = std::time::Instant::now();
                 let witness_result = match calc_witness_from_files(&circuit, &inputs) {
                     Ok(result) => result,
                     Err(e) => {
                         eprintln!("Witness calculation failed: {}", e);
-                        println!("COMMAND_COMPLETED");
+                        // println!("COMMAND_COMPLETED");
                         continue;
                     }
                 };
                 
-                println!("Witness calculation completed! Size: {} bytes, in {:?}", witness_result.witness_data.len(), start.elapsed());
+                // println!("Witness calculation completed! Size: {} bytes, in {:?}", witness_result.witness_data.len(), start.elapsed());
                 
                 // Step 2: Prove directly from witness data in memory
-                let start = std::time::Instant::now();
+                // let start = std::time::Instant::now();
                 match system {
                     ProofSystem::Groth16 => {
                         match groth16_prove_from_witness_data(
@@ -496,9 +496,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             &mut cache_manager,
                         ) {
                             Ok(_) => {
-                                println!("Proof generation completed successfully! in {:?}", start.elapsed());
-                                println!("Proof saved to: {}", proof);
-                                println!("Public inputs saved to: {}", public);
+                                // println!("Proof generation completed successfully! in {:?}", start.elapsed());
+                                // println!("Proof saved to: {}", proof);
+                                // println!("Public inputs saved to: {}", public);
                             }
                             Err(e) => {
                                 eprintln!("Proof generation failed: {}", e);
@@ -507,7 +507,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
                 println!("Total time: {:?}", total_start.elapsed());
-                println!("COMMAND_COMPLETED");
+                // println!("COMMAND_COMPLETED");
             }
             Some(Command::Service { port, host, config_file }) => {
                 // Load configuration
@@ -521,13 +521,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Ok(cfg) => cfg,
                     Err(e) => {
                         eprintln!("❌ Failed to load config: {}", e);
-                        println!("COMMAND_COMPLETED");
+                        // println!("COMMAND_COMPLETED");
                         continue;
                     }
                 };
                 
-                println!("🚀 Starting prove service...");
-                println!("Config: {:?}", config);
+                // println!("🚀 Starting prove service...");
+                // println!("Config: {:?}", config);
                 
                 // Initialize the service
                 match service::initialize_service().await {
@@ -544,7 +544,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         eprintln!("❌ Service initialization failed: {}", e);
                     }
                 }
-                println!("COMMAND_COMPLETED");
+                // println!("COMMAND_COMPLETED");
             }
             Some(Command::GenerateConfig) => {
                 let config_path = std::path::PathBuf::from("icicle-snark-config.json");
@@ -557,13 +557,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         eprintln!("❌ Failed to generate config file: {}", e);
                     }
                 }
-                println!("COMMAND_COMPLETED");
+                // println!("COMMAND_COMPLETED");
             }
             None => Command::print_help(),
         }
     }
 
-    println!("Exiting CLI worker...");
+    // println!("Exiting CLI worker...");
     Ok(())
 }
 

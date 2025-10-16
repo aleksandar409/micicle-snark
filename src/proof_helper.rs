@@ -29,16 +29,16 @@ pub struct Proof {
 }
 
 pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> DeviceVec<ScalarField> {
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     let mut stream = IcicleStream::create().unwrap();
     let mut cfg = VecOpsConfig::default();
     cfg.is_async = true;
     cfg.stream_handle = *stream;
 
     let n_coef = zkey_cache.c_values.len();
-    println!("        N coef : {}", n_coef);
+    // println!("        N coef : {}", n_coef);
     let nof_coef = zkey_cache.zkey.domain_size;
-    println!("        Nof coef : {}", nof_coef);
+    // println!("        Nof coef : {}", nof_coef);
     let mut d_second_slice = DeviceVec::device_malloc_async(n_coef, &stream).unwrap();
     let mut d_vec = DeviceVec::device_malloc_async(nof_coef * 3, &stream).unwrap();
 
@@ -48,8 +48,8 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
     let s_values = &zkey_cache.s_values;
     let c_values = &zkey_cache.c_values;
     let m_values = &zkey_cache.m_values;
-    println!("        R1CS coefficients constructed in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("        R1CS coefficients constructed in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     let mut second_slice = Vec::with_capacity(n_coef);
     unsafe {
         second_slice.set_len(n_coef);
@@ -63,8 +63,8 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
             *slice_elem = witness[s];
         });
 
-    println!("        Second slice constructed in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("        Second slice constructed in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     let second_slice = HostSlice::from_mut_slice(&mut second_slice);
 
     let mut res = Vec::with_capacity(n_coef);
@@ -78,11 +78,11 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
         .unwrap();
     ScalarField::from_mont(&mut d_second_slice, &stream);
     mul_scalars(&first_slice[..], &d_second_slice, res, &cfg).unwrap();
-    println!("        Mul scalars in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("        Mul scalars in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     stream.synchronize().unwrap();
-    println!("        Synchronize in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("        Synchronize in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     let zero_scalar = ScalarField::zero();
 
     for i in 0..n_coef {
@@ -97,8 +97,8 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
             *value = *value + res[i];
         }
     }
-    println!("        For loop in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("        For loop in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     d_vec[0..nof_coef]
         .copy_from_host_async(HostSlice::from_slice(&out_buff_b_a[nof_coef..]), &stream)
         .unwrap();
@@ -106,16 +106,16 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
         .copy_from_host_async(HostSlice::from_slice(&out_buff_b_a[..nof_coef]), &stream)
         .unwrap();
 
-    println!("        Copy from host async in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("        Copy from host async in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     let d_vec_copy = unsafe {
         DeviceSlice::from_mut_slice(std::slice::from_raw_parts_mut(
             d_vec.as_mut_ptr(),
             d_vec.len(),
         ))
     };
-    println!("        Device slice in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("        Device slice in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     mul_scalars(
         &d_vec[0..nof_coef],
         &d_vec[nof_coef..nof_coef * 2],
@@ -123,11 +123,11 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
         &cfg,
     )
     .unwrap();
-    println!("        Mul scalars in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("        Mul scalars in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     ntt_helper(&mut d_vec, true, None, &stream);
-    println!("        NTT in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("        NTT in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     #[cfg(not(feature = "coset-gen"))] {
         let keys = &zkey_cache.keys;
 
@@ -153,20 +153,20 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
         )
         .unwrap();
     }
-    println!("        Mul scalars 2 in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("        Mul scalars 2 in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     #[cfg(not(feature = "coset-gen"))]
     ntt_helper(&mut d_vec, false, None, &stream);
     #[cfg(feature = "coset-gen")]
     ntt_helper(&mut d_vec, false, Some(&zkey_cache.inc), &stream);
-    println!("        NTT 2 in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("        NTT 2 in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     stream.synchronize().unwrap();
-    println!("        Synchronize 2 in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("        Synchronize 2 in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     stream.destroy().unwrap();
-    println!("        Destroy 2 in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("        Destroy 2 in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     // L * R - O
     let cfg: VecOpsConfig = VecOpsConfig::default();
     mul_scalars(
@@ -176,8 +176,8 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
         &cfg,
     )
     .unwrap();
-    println!("        Mul scalars 3 in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("        Mul scalars 3 in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     sub_scalars(
         &d_vec[0..nof_coef],
         &d_vec[2 * nof_coef..],
@@ -185,7 +185,7 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
         &cfg,
     )
     .unwrap();
-    println!("        Sub scalars 3 in {:?}", start.elapsed());
+    // println!("        Sub scalars 3 in {:?}", start.elapsed());
     d_vec
 }
 
@@ -264,14 +264,14 @@ pub fn groth16_prove_helper(
     witness: &str,
     zkey_cache: &ZKeyCache,
 ) -> Result<(Value, Value), Box<dyn std::error::Error>> {
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     let (fd_wtns, sections_wtns) = FileWrapper::read_bin_file(witness, "wtns", 2).unwrap();
 
     let mut wtns_file = FileWrapper::new(fd_wtns).unwrap();
 
     let wtns = wtns_file.read_wtns_header(&sections_wtns[..]).unwrap();
-    println!("      Wtns header read in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("      Wtns header read in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     let zkey = &zkey_cache.zkey;
 
     if !F::eq(&zkey.r, &wtns.q) {
@@ -288,15 +288,15 @@ pub fn groth16_prove_helper(
     let buff_witness = wtns_file.read_section(&sections_wtns[..], 2).unwrap();
 
     let scalars = from_u8(buff_witness);
-    println!("      Scalars constructed in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("      Scalars constructed in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
 
     let d_vec = construct_r1cs(scalars, zkey_cache);
-    println!("      R1CS constructed in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("      R1CS constructed in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     let (pi_a, pi_b1, pi_b, pi_c, pi_h) = groth16_commitments(d_vec, scalars, zkey_cache);
-    println!("      Commitments constructed in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("      Commitments constructed in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
 
     #[cfg(not(feature = "no-randomness"))]
     let (pi_a, pi_b, pi_c) = {
@@ -320,12 +320,12 @@ pub fn groth16_prove_helper(
 
         (pi_a, pi_b, pi_c)
     };
-    println!("      Randomness added in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("      Randomness added in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     let mut public_signals = Vec::with_capacity(zkey.n_public);
     let field_size = ScalarField::zero().to_bytes_le().len();
-    println!("      Public signals constructed in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("      Public signals constructed in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
 
     for i in 1..=zkey.n_public {
         let start = i * field_size;
@@ -334,8 +334,8 @@ pub fn groth16_prove_helper(
         let scalar_bytes: BigUint = BigUint::from_bytes_le(b);
         public_signals.push(scalar_bytes.to_str_radix(10));
     }
-    println!("      Public signals constructed in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("      Public signals constructed in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     let proof = Proof {
         pi_a: serialize_g1_affine(pi_a.into()),
         pi_b: serialize_g2_affine(pi_b.into()),
@@ -343,7 +343,7 @@ pub fn groth16_prove_helper(
         protocol: "groth16".to_string(),
         curve: "bn128".to_string(),
     };
-    println!("      Proof constructed in {:?}", start.elapsed());
+    // println!("      Proof constructed in {:?}", start.elapsed());
 
     Ok((serde_json::json!(proof), serde_json::json!(public_signals)))
 }
@@ -410,12 +410,12 @@ pub fn groth16_prove_helper_from_data(
 ) -> Result<(Value, Value), Box<dyn std::error::Error>> {
     // For now, create a temporary file and use the existing function
     // This is a workaround until we implement full in-memory parsing
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     let temp_witness = tempfile::NamedTempFile::new()?;
     std::fs::write(temp_witness.path(), witness_data)?;
-    println!("    Temp witness written in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("    Temp witness written in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     let result = groth16_prove_helper(temp_witness.path().to_str().unwrap(), zkey_cache)?;
-    println!("    Proof generated in {:?}", start.elapsed());
+    // println!("    Proof generated in {:?}", start.elapsed());
     Ok(result)
 }

@@ -37,9 +37,9 @@ fn main() {
     
     if !durations.is_empty() {
         let avg_time = durations.iter().sum::<Duration>() / durations.len() as u32;
-        println!("Average running time for {} on {}: {:?}", base_path, device, avg_time);
+        // println!("Average running time for {} on {}: {:?}", base_path, device, avg_time);
         results.push(format!("{}: {:?} for {}", device, avg_time, base_path));
     } else {
-        println!("No valid measurements for {} on {}", base_path, device);
+        // println!("No valid measurements for {} on {}", base_path, device);
     }
 }
