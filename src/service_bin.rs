@@ -145,10 +145,15 @@ HTTP API:
     POST /prove
     Request body (JSON):
     {{
-      "input_file": "./input.json",           // REQUIRED
-      "proof_output": "./proof.json",         // Optional (default: proof.json)
-      "public_output": "./public.json"        // Optional (default: public.json)
+      "input_file": "./input.json",
+      "proof_output": "./proof.json",
+      "public_output": "./public.json"
     }}
+    
+    Fields:
+      - input_file: Path to input JSON file (REQUIRED)
+      - proof_output: Path to save proof (Optional, default: proof.json)
+      - public_output: Path to save public signals (Optional, default: public.json)
 
     GET /health
     Returns: {{"status": "healthy"}}
