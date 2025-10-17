@@ -4,6 +4,9 @@ use std::path::PathBuf;
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ServiceConfig {
     pub service: ServiceSettings,
+    pub circuit: Option<CircuitSettings>,
+    pub zkey: Option<ZKeySettings>,
+    pub device: Option<DeviceSettings>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -15,6 +18,7 @@ pub struct ServiceSettings {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct CircuitSettings {
     pub file: PathBuf,
+    pub sample_input: Option<PathBuf>, // Optional sample input for warming up cache
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -34,6 +38,9 @@ impl Default for ServiceConfig {
                 port: 8080,
                 host: "0.0.0.0".to_string(),
             },
+            circuit: None,
+            zkey: None,
+            device: None,
         }
     }
 }
