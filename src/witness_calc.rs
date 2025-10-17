@@ -44,7 +44,7 @@ pub fn calc_witness(
     // println!("Inputs loaded in {:?}", start.elapsed());
 
     // Check if we have cached data for this graph
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     if let Some(cache) = GLOBAL_WITNESS_CACHE.get() {
         if let Ok(cached) = cache.lock() {
             if let Some(ref cached_data) = *cached {
@@ -56,12 +56,12 @@ pub fn calc_witness(
             }
         }
     }
-    println!("    Graph loaded in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("    Graph loaded in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     // First time or different graph - deserialize and cache
     let (nodes, signals, input_mapping) = deserialize_witnesscalc_graph_from_bytes(graph_data).unwrap();
-    println!("    Graph deserialized in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("    Graph deserialized in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     // Cache the results
     let cache = GLOBAL_WITNESS_CACHE.get_or_init(|| Mutex::new(None));
     if let Ok(mut cached) = cache.lock() {
@@ -73,8 +73,8 @@ pub fn calc_witness(
         });
         // println!("💾 Cached witness data for future calls");
     }
-    println!("    Graph cached in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("    Graph cached in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     // println!("Graph loaded in {:?}", start.elapsed());
 
     // let start = std::time::Instant::now();
@@ -89,7 +89,7 @@ pub fn calc_witness(
         .iter()
         .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
         .collect();
-    println!("    Witness calculated in {:?}", start.elapsed());
+    // println!("    Witness calculated in {:?}", start.elapsed());
     println!("    Total time: {:?}", total_start.elapsed());
     Ok(wtns_from_witness2(vec_witness, nodes.prime()))
 }
@@ -106,12 +106,12 @@ fn calc_witness_from_cached_data(
     // Since we only support U254 case, we can directly use the nodes
     let result = calc_witness_typed(nodes, inputs, input_mapping, signals)?;
 
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     let vec_witness: Vec<FieldElement<32>> = result
         .iter()
         .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
         .collect();
-    println!("      Cached witness calculated mapping in {:?}", start.elapsed());
+    // println!("      Cached witness calculated mapping in {:?}", start.elapsed());
     // println!("⚡ Cached witness calculation completed in {:?}", start.elapsed());
     Ok(wtns_from_witness2(vec_witness, nodes.prime()))
 }
@@ -122,19 +122,19 @@ fn calc_witness_typed<T: FieldOps, NS: NodesStorage>(
     nodes: &Nodes<T, NS>, inputs: &str, input_mapping: &InputSignalsInfo,
     signals: &[usize]) -> Result<Vec<T>, Box<dyn std::error::Error>> {
 
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     let inputs = deserialize_inputs2(
         inputs.as_bytes(), &nodes.ff)?;
-    println!("      Inputs deserialized in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("      Inputs deserialized in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
 
     let inputs = create_inputs(&inputs, input_mapping)?;
-    println!("      Inputs created in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("      Inputs created in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     let result = evaluate(
         &nodes.ff, &nodes.nodes, &inputs, signals,
         &nodes.constants);
-    println!("      Witness evaluated in {:?}", start.elapsed());
+    // println!("      Witness evaluated in {:?}", start.elapsed());
     Ok(result)
 }
 
@@ -259,7 +259,7 @@ pub fn deserialize_inputs2<T: FieldOps>(
 pub fn wtns_from_witness2<const FS: usize, T: FieldOps>(
     witness: Vec<FieldElement<FS>>, prime: T) -> Vec<u8> {
 
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     let mut buf = Vec::new();
     let m: [u8; FS] = prime.to_le_bytes().as_slice().try_into().unwrap();
     let mut wtns_f = wtns_file::WtnsFile::from_vec(witness, m.into());
@@ -267,7 +267,7 @@ pub fn wtns_from_witness2<const FS: usize, T: FieldOps>(
     // We write into the buffer, so we should not have any errors here.
     // Panic in case of out of memory is fine.
     wtns_f.write(&mut buf).unwrap();
-    println!("      Wtns file written in {:?}", start.elapsed());
+    // println!("      Wtns file written in {:?}", start.elapsed());
     buf
 }
 
@@ -276,20 +276,20 @@ pub fn calc_witness_from_files(
     circuit_file: &str,
     inputs_file: &str,
 ) -> Result<WitnessResult, Box<dyn std::error::Error>> {
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     let graph_data = fs::read(circuit_file)?;
-    println!("  Graph data read in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("  Graph data read in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     let inputs_json = fs::read_to_string(inputs_file)?;
-    println!("  Inputs json read in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
+    // println!("  Inputs json read in {:?}", start.elapsed());
+    // let start = std::time::Instant::now();
     let witness_data = calc_witness(&inputs_json, &graph_data)?;
-    println!("  Witness data calculated in {:?}", start.elapsed());
+    // println!("  Witness data calculated in {:?}", start.elapsed());
 
     // TODO: Extract public signals from witness data
-    let start = std::time::Instant::now();
+    // let start = std::time::Instant::now();
     let public_signals = vec!["placeholder".to_string()];
-    println!("  Public signals calculated in {:?}", start.elapsed());
+    // println!("  Public signals calculated in {:?}", start.elapsed());
 
 
     Ok(WitnessResult {

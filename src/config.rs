@@ -53,7 +53,7 @@ impl ServiceConfig {
                 let content = std::fs::read_to_string(&config_path)?;
                 serde_json::from_str(&content)?
             } else {
-                println!("⚠️  Config file not found: {:?}, using defaults", config_path);
+                // println!("⚠️  Config file not found: {:?}, using defaults", config_path);
                 Self::default()
             }
         } else {

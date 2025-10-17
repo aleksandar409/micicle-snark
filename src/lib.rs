@@ -72,7 +72,7 @@ pub fn groth16_prove(
     device: &str,
     cache_manager: &mut CacheManager,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let start = Instant::now();
+    // let start = Instant::now();
     try_load_and_set_backend_device(device);
 
     let cache_key = format!("{}_{}", zkey, device);
@@ -89,7 +89,7 @@ pub fn groth16_prove(
     FileWrapper::save_json_file(proof, &proof_data)?;
     FileWrapper::save_json_file(public, &public_signals)?;
 
-    println!("proof took: {:?}", start.elapsed());
+    // println!("proof took: {:?}", start.elapsed());
 
     Ok(())
 }
@@ -127,7 +127,7 @@ pub fn groth16_prove_from_witness_data(
     // let start = Instant::now();
     // Backend already loaded by caller - no need to load again
 
-    let start = Instant::now();
+    // let start = Instant::now();
     let cache_key = format!("{}_{}", zkey, device);
 
     if !cache_manager.contains(&cache_key) {
@@ -136,24 +136,24 @@ pub fn groth16_prove_from_witness_data(
     }
 
     let cache = cache_manager.get_cache(&cache_key);
-    println!("  Cache loaded in {:?}", start.elapsed());
-    let start = Instant::now();
+    // println!("  Cache loaded in {:?}", start.elapsed());
+    // let start = Instant::now();
 
     let (proof_result, public_inputs) = groth16_prove_helper_from_data(
         witness_data,
         cache,
     )?;
 
-    println!("  Proof generated in {:?}", start.elapsed());
-    let start = Instant::now();
+    // println!("  Proof generated in {:?}", start.elapsed());
+    // let start = Instant::now();
     let proof_str = serde_json::to_string(&proof_result)?;
     let public_str = serde_json::to_string(&public_inputs)?;
 
-    println!("  Proof serialized in {:?}", start.elapsed());
-    let start = Instant::now();
+    // println!("  Proof serialized in {:?}", start.elapsed());
+    // let start = Instant::now();
     std::fs::write(proof, proof_str)?;
     std::fs::write(public, public_str)?;
-    println!("  Proof saved in {:?}", start.elapsed());
+    // println!("  Proof saved in {:?}", start.elapsed());
 
     // println!("Proof generation completed in {:?}", start.elapsed());
     Ok(())

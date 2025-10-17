@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 fn main() -> Result<()> {
     // Generate protobuf bindings
     let empty_array: &[&Path] = &[];
-    println!("cargo:rerun-if-changed=protos/messages.proto");
+    // println!("cargo:rerun-if-changed=protos/messages.proto");
     prost_build::compile_protos(&["protos/messages.proto"], empty_array)?;
-    println!("cargo:rerun-if-changed=protos/vm.proto");
+    // println!("cargo:rerun-if-changed=protos/vm.proto");
     prost_build::compile_protos(&["protos/vm.proto"], empty_array)?;
 
     if let Ok(target_os) = std::env::var("CARGO_CFG_TARGET_OS") {
@@ -45,7 +45,7 @@ fn setup_android_environment() {
     // maybe this is useful for build on Linux, need to check someday.
     // println!("cargo:rustc-link-arg=-Wl,-soname,libcircom_witnesscalc.so");
 
-    println!("cargo:rustc-cdylib-link-arg=-Wl,-soname,libcircom_witnesscalc.so");
+    // println!("cargo:rustc-cdylib-link-arg=-Wl,-soname,libcircom_witnesscalc.so");
 
     let target = std::env::var("TARGET")
         .expect("TARGET environment variable is not set");

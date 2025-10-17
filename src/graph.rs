@@ -1082,8 +1082,8 @@ pub fn tree_shake<T: FieldOps + 'static, NS: NodesStorage + 'static>(
 
     assert_valid(&nodes.nodes);
 
-    println!("[tree shake start]");
-    println!("  look for unused nodes");
+    // println!("[tree shake start]");
+    // println!("  look for unused nodes");
     let pb_len = outputs.len() + nodes.nodes.len();
     let pb = progress_bar(pb_len);
 
@@ -1127,7 +1127,7 @@ pub fn tree_shake<T: FieldOps + 'static, NS: NodesStorage + 'static>(
         nodes.rebuild_constants_index();
     }
 
-    println!("  renumber nodes");
+    // println!("  renumber nodes");
     // Renumber references.
     let mut renumber = vec![None; n];
     let mut index = 0;
@@ -1174,7 +1174,7 @@ pub fn tree_shake<T: FieldOps + 'static, NS: NodesStorage + 'static>(
 
     pb.finish();
 
-    println!("[tree shake end: removed {removed} unused nodes]");
+    // println!("[tree shake end: removed {removed} unused nodes]");
 }
 
 fn rnd<T: FieldOps>(ff: &Field<T>, rng: &mut ThreadRng) -> T {
@@ -1481,8 +1481,8 @@ mod tests {
     fn test_x() {
         let x = M.div(uint!(2_U256));
 
-        println!("x: {:?}", x.as_limbs());
-        println!("x: {}", M);
+        // println!("x: {:?}", x.as_limbs());
+        // println!("x: {}", M);
     }
 
     #[test]
@@ -1581,7 +1581,7 @@ mod tests {
 
         let y = Node::from_bytes(&buf);
         assert_eq!(x, y);
-        println!("{:?}", buf);
+        // println!("{:?}", buf);
     }
 
     #[test]

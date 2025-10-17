@@ -255,7 +255,7 @@ async fn handle_prove_request(
     println!("Witness calculation took: {:?}", witness_time);
 
     // Step 2: Prove directly from witness data in memory
-    let proof_start = std::time::Instant::now();
+    // let proof_start = std::time::Instant::now();
     
     let mut state_guard = state.lock().unwrap();
     let service_state = match state_guard.as_mut() {
@@ -297,8 +297,8 @@ async fn handle_prove_request(
                 error: None,
             };
 
-            let proof_time = proof_start.elapsed().as_secs_f64() * 1000.0;
-            println!("Proof generation took: {:?}", proof_time);
+            // let proof_time = proof_start.elapsed().as_secs_f64() * 1000.0;
+            // println!("Proof generation took: {:?}", proof_time);
             let total_time = total_start.elapsed().as_secs_f64() * 1000.0;
             println!("Total time took: {:?}", total_time);
         
