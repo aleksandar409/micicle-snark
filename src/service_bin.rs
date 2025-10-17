@@ -144,13 +144,13 @@ CONFIG FILE REQUIREMENTS:
 HTTP API:
     POST /prove
     Request body (JSON):
-    {
-      \"input_file\": \"./input.json\",           // REQUIRED
-      \"proof_output\": \"./proof.json\",         // Optional (default: proof.json)
-      \"public_output\": \"./public.json\"        // Optional (default: public.json)
-    }
+    {{
+      "input_file": "./input.json",           // REQUIRED
+      "proof_output": "./proof.json",         // Optional (default: proof.json)
+      "public_output": "./public.json"        // Optional (default: public.json)
+    }}
 
     GET /health
-    Returns: {\"status\": \"healthy\"}
+    Returns: {{"status": "healthy"}}
 ");
 }
