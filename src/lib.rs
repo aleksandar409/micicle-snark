@@ -27,7 +27,7 @@ pub mod proto {
 
 use cache::VerificationKey;
 pub use cache::{CacheManager, ZKeyCache};
-pub use witness_calc::{calc_witness, calc_witness_from_files, WitnessResult};
+pub use witness_calc::{calc_witness, calc_witness_from_files, calc_witness_from_cached_graph, WitnessResult};
 use file_wrapper::FileWrapper;
 use icicle_bn254::curve::{CurveCfg, G2CurveCfg, ScalarField};
 use icicle_core::curve::{Affine, Projective};

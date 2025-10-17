@@ -91,8 +91,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("🚀 Starting prove service...");
     println!("Config: {:?}", config);
     
-    // Initialize the service
-    match service::initialize_service().await {
+    // Initialize the service with preloading
+    match service::initialize_service_with_config(&config).await {
         Ok(_) => {
             println!("✅ Service initialized successfully!");
             println!("🌐 Starting HTTP server on {}:{}...", config.service.host, config.service.port);
