@@ -144,11 +144,11 @@ CONFIG FILE REQUIREMENTS:
 HTTP API:
     POST /prove
     Request body (JSON):
-    {{
-      "input_file": "./input.json",
-      "proof_output": "./proof.json",
-      "public_output": "./public.json"
-    }}
+      {{
+        \"input_file\": \"./input.json\",
+        \"proof_output\": \"./proof.json\",
+        \"public_output\": \"./public.json\"
+      }}
     
     Fields:
       - input_file: Path to input JSON file (REQUIRED)
@@ -156,6 +156,6 @@ HTTP API:
       - public_output: Path to save public signals (Optional, default: public.json)
 
     GET /health
-    Returns: {{"status": "healthy"}}
+    Returns: {{\"status\": \"healthy\"}}
 ");
 }
