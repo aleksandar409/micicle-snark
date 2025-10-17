@@ -201,7 +201,15 @@ async fn handle_prove_request(
     let proof_output = request.proof_output.unwrap_or_else(|| "proof.json".to_string());
     let public_output = request.public_output.unwrap_or_else(|| "public.json".to_string());
     
-    // Backend device already loaded during initialization
+    // Re-activate the device for this request context
+    // Note: Backend is already loaded during init, but we need to set it active for this thread
+    let device = {
+        let state_guard = state.lock().unwrap();
+        state_guard.as_ref().unwrap().device.clone()
+    };
+    let icicle_device = icicle_runtime::Device::new(&device, 0);
+    icicle_runtime::set_device(&icicle_device).unwrap();
+    
     // Step 1: Calculate witness in memory using cached graph (no disk I/O!)
     let witness_start = std::time::Instant::now();
     
