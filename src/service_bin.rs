@@ -91,8 +91,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("🚀 Starting prove service...");
     println!("Config: {:?}", config);
     
-    // Initialize the service
-    match service::initialize_service().await {
+    // Initialize the service with preloading
+    match service::initialize_service_with_config(&config).await {
         Ok(_) => {
             println!("✅ Service initialized successfully!");
             println!("🌐 Starting HTTP server on {}:{}...", config.service.host, config.service.port);
@@ -119,25 +119,43 @@ USAGE:
 OPTIONS:
     --port <port>          HTTP server port (default: 8080)
     --host <host>          HTTP server host (default: 0.0.0.0)
-    --config <path>        Path to config file (JSON)
+    --config <path>        Path to config file (JSON, REQUIRED)
     --generate-config      Generate example config file
     --help                 Show this message and exit
 
 EXAMPLES:
-    # Start service with config file (only port required)
-    icicle-snark-service --config simple-config.json
-    
-    # Start service with command line arguments
-    icicle-snark-service --port 8109 --host 127.0.0.1
-    
     # Generate example config
     icicle-snark-service --generate-config
+    
+    # Start service with config file (REQUIRED)
+    icicle-snark-service --config icicle-snark-config.json
+    
+    # Override port/host from command line
+    icicle-snark-service --config config.json --port 9000 --host 0.0.0.0
 
-NOTE:
-    Circuit file, zkey file, and device are specified in each HTTP request.
-    Default values are used if not provided in the request:
-    - circuit_file: './circuit.bin'
-    - zkey_file: './circuit_final.zkey'
-    - device: 'CUDA'
+CONFIG FILE REQUIREMENTS:
+    The config file must specify:
+    - service.port and service.host
+    - circuit.file (path to circuit.bin)
+    - zkey.file (path to circuit_final.zkey)
+    - device.type (CUDA or CPU)
+    - circuit.sample_input (optional, for cache warmup)
+
+HTTP API:
+    POST /prove
+    Request body (JSON):
+      {{
+        \"input_file\": \"./input.json\",
+        \"proof_output\": \"./proof.json\",
+        \"public_output\": \"./public.json\"
+      }}
+    
+    Fields:
+      - input_file: Path to input JSON file (REQUIRED)
+      - proof_output: Path to save proof (Optional, default: proof.json)
+      - public_output: Path to save public signals (Optional, default: public.json)
+
+    GET /health
+    Returns: {{\"status\": \"healthy\"}}
 ");
 }

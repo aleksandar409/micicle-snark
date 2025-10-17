@@ -299,6 +299,28 @@ pub fn calc_witness_from_files(
     })
 }
 
+/// Calculate witness from cached graph_data and input file
+/// This function uses preloaded graph_data to avoid disk I/O
+pub fn calc_witness_from_cached_graph(
+    graph_data: &[u8],
+    inputs_file: &str,
+) -> Result<WitnessResult, Box<dyn std::error::Error>> {
+    let start = std::time::Instant::now();
+    let inputs_json = fs::read_to_string(inputs_file)?;
+    println!("  Inputs json read in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
+    let witness_data = calc_witness(&inputs_json, graph_data)?;
+    println!("  Witness data calculated in {:?}", start.elapsed());
+
+    let public_signals = vec!["placeholder".to_string()];
+
+    Ok(WitnessResult {
+        witness_data,
+        public_signals,
+        n_witness: 0,
+    })
+}
+
 /// Save witness result to file
 // pub fn save_witness_to_file(
 //     witness_result: &WitnessResult,
