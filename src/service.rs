@@ -60,9 +60,6 @@ static SERVICE_STATE: OnceLock<Mutex<Option<ServiceState>>> = OnceLock::new();
 #[derive(Deserialize)]
 pub struct ProveRequest {
     pub input_file: String, // Path to input file (required)
-    pub circuit_file: Option<String>, // Path to circuit file
-    pub zkey_file: Option<String>, // Path to zkey file
-    pub device: Option<String>, // Device type (CUDA/CPU)
     pub proof_output: Option<String>, // Path to save proof file (optional)
     pub public_output: Option<String>, // Path to save public file (optional)
 }
@@ -97,13 +94,15 @@ pub async fn initialize_service_with_config(config: &crate::config::ServiceConfi
     
     let mut state = ServiceState::with_config(config);
     
+    // Load the backend device ONCE during initialization
+    println!("📦 Loading backend device: {}", state.device);
+    let device_load_start = std::time::Instant::now();
+    crate::try_load_and_set_backend_device(&state.device);
+    println!("✅ Backend device loaded: {} in {:?}", state.device, device_load_start.elapsed());
+    
     // Preload and cache the zkey if specified in config
     if let Some(ref zkey_path) = state.zkey_file {
         println!("📦 Preloading zkey from: {:?}", zkey_path);
-        
-        // Load the backend device
-        crate::try_load_and_set_backend_device(&state.device);
-        println!("✅ Backend device loaded: {}", state.device);
         
         // Create cache key
         let cache_key = format!("{}_{}", zkey_path.display(), state.device);
@@ -198,10 +197,17 @@ async fn handle_prove_request(
     request: ProveRequest,
     state: &'static Mutex<Option<ServiceState>>,
 ) -> impl warp::Reply {
-    // Check if service is initialized and get preloaded config
-    let (circuit_file, zkey_file, device, has_cached_graph) = {
+    let total_start = std::time::Instant::now();
+    let proof_output = request.proof_output.unwrap_or_else(|| "proof.json".to_string());
+    let public_output = request.public_output.unwrap_or_else(|| "public.json".to_string());
+    
+    // Backend device already loaded during initialization
+    // Step 1: Calculate witness in memory using cached graph (no disk I/O!)
+    let witness_start = std::time::Instant::now();
+    
+    let witness_result = {
         let state_guard = state.lock().unwrap();
-        match state_guard.as_ref() {
+        let service_state = match state_guard.as_ref() {
             None => {
                 let response = ProveResponse {
                     success: false,
@@ -209,44 +215,22 @@ async fn handle_prove_request(
                 };
                 return warp::reply::json(&response);
             }
-            Some(s) => {
-                // Use preloaded values from config, or fall back to request values, or defaults
-                let circuit = request.circuit_file
-                    .or_else(|| s.circuit_file.as_ref().map(|p| p.to_string_lossy().to_string()))
-                    .unwrap_or_else(|| "./circuit.bin".to_string());
-                
-                let zkey = request.zkey_file
-                    .or_else(|| s.zkey_file.as_ref().map(|p| p.to_string_lossy().to_string()))
-                    .unwrap_or_else(|| "./circuit_final.zkey".to_string());
-                
-                let dev = request.device
-                    .unwrap_or_else(|| s.device.clone());
-                
-                let has_graph = s.circuit_graph_data.is_some();
-                
-                (circuit, zkey, dev, has_graph)
-            }
-        }
-    };
-    
-    let total_start = std::time::Instant::now();
-
-    let start = std::time::Instant::now();
-    let proof_output = request.proof_output.unwrap_or_else(|| "proof.json".to_string());
-    let public_output = request.public_output.unwrap_or_else(|| "public.json".to_string());
-    
-    
-    // Step 0: Load CUDA backend early for full GPU acceleration
-    crate::try_load_and_set_backend_device(&device);
-    println!("Backend loaded successfully in {:?}", start.elapsed());
-    
-    // Step 1: Calculate witness in memory using the efficient approach
-    let witness_start = std::time::Instant::now();
-    let witness_result = if has_cached_graph && request.circuit_file.is_none() {
-        // Use cached graph_data (no disk I/O!)
-        let state_guard = state.lock().unwrap();
-        let graph_data = state_guard.as_ref().unwrap().circuit_graph_data.as_ref().unwrap();
+            Some(s) => s,
+        };
         
+        // Validate that circuit graph is preloaded
+        let graph_data = match &service_state.circuit_graph_data {
+            Some(data) => data,
+            None => {
+                let response = ProveResponse {
+                    success: false,
+                    error: Some("Circuit graph not preloaded. Please specify 'circuit' in config file.".to_string()),
+                };
+                return warp::reply::json(&response);
+            }
+        };
+        
+        // Calculate witness using cached graph_data
         match crate::calc_witness_from_cached_graph(graph_data, &request.input_file) {
             Ok(result) => result,
             Err(e) => {
@@ -257,38 +241,15 @@ async fn handle_prove_request(
                 return warp::reply::json(&response);
             }
         }
-    } else {
-        // Fall back to reading from file (if custom circuit provided or not cached)
-        match crate::calc_witness_from_files(&circuit_file, &request.input_file) {
-            Ok(result) => result,
-            Err(e) => {
-                let response = ProveResponse {
-                    success: false,
-                    error: Some(format!("Witness calculation failed: {}", e)),
-                };
-                return warp::reply::json(&response);
-            }
-        }
     };
+    
     let witness_time = witness_start.elapsed().as_secs_f64() * 1000.0;
     println!("Witness calculation took: {:?}", witness_time);
 
     // Step 2: Prove directly from witness data in memory
     let proof_start = std::time::Instant::now();
     
-    // Get the global cache manager
-    let global_state = match get_service_state() {
-        Ok(state) => state,
-        Err(e) => {
-            let response = ProveResponse {
-                success: false,
-                error: Some(format!("Service state error: {}", e)),
-            };
-            return warp::reply::json(&response);
-        }
-    };
-    
-    let mut state_guard = global_state.lock().unwrap();
+    let mut state_guard = state.lock().unwrap();
     let service_state = match state_guard.as_mut() {
         Some(state) => state,
         None => {
@@ -300,12 +261,26 @@ async fn handle_prove_request(
         }
     };
     
+    // Validate zkey is configured
+    let zkey_file = match &service_state.zkey_file {
+        Some(path) => path.to_string_lossy().to_string(),
+        None => {
+            let response = ProveResponse {
+                success: false,
+                error: Some("ZKey file not configured. Please specify 'zkey' in config file.".to_string()),
+            };
+            return warp::reply::json(&response);
+        }
+    };
+    
+    let device = &service_state.device;
+    
     match crate::groth16_prove_from_witness_data(
         &witness_result.witness_data,
         &zkey_file,
-        &proof_output,  // Custom proof output file
-        &public_output, // Custom public output file
-        &device,
+        &proof_output,
+        &public_output,
+        device,
         &mut service_state.cache_manager,
     ) {
         Ok(_) => {
