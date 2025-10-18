@@ -71,7 +71,7 @@ pub fn try_load_and_set_backend_device(device_type: &str) {
     
     // Ensure device is ready and synchronized
     if device_type == "CUDA" {
-        let _ = icicle_runtime::synchronize_device();
+        let _ = icicle_runtime::runtime::device_synchronize();
     }
 }
 

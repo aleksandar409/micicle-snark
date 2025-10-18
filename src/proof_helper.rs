@@ -300,7 +300,7 @@ pub fn groth16_prove_helper(
     
     // CRITICAL FIX: Ensure all R1CS GPU operations are fully complete before MSM
     // This prevents race conditions with asynchronous CUDA streams
-    icicle_runtime::synchronize_device().unwrap();
+    icicle_runtime::runtime::device_synchronize().unwrap();
     
     // let start = std::time::Instant::now();
     let (pi_a, pi_b1, pi_b, pi_c, pi_h) = groth16_commitments(d_vec, scalars, zkey_cache);
@@ -440,7 +440,7 @@ pub fn groth16_prove_helper_from_data(
                 if attempt < MAX_RETRIES - 1 {
                     eprintln!("⚠️  Proof generation attempt {} failed, retrying...", attempt + 1);
                     // Synchronize device to clear any pending operations
-                    let _ = icicle_runtime::synchronize_device();
+                    let _ = icicle_runtime::runtime::device_synchronize();
                     // Small delay to allow GPU cleanup
                     std::thread::sleep(std::time::Duration::from_millis(100));
                 }
