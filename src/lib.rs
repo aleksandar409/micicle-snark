@@ -59,9 +59,20 @@ pub type ProjectiveG2 = Projective<C2>;
 pub fn try_load_and_set_backend_device(device_type: &str) {
     if device_type != "CPU" {
         icicle_runtime::runtime::load_backend_from_env_or_default().unwrap();
+        
+        // CUDA memory optimization: Set heap size to avoid fragmentation
+        // This helps with large circuits that allocate/deallocate memory frequently
+        if device_type == "CUDA" {
+            std::env::set_var("CUDA_MALLOC_HEAP_SIZE", "2147483648"); // 2GB
+        }
     }
     let device = icicle_runtime::Device::new(device_type, 0 /* =device_id*/);
     icicle_runtime::set_device(&device).unwrap();
+    
+    // Ensure device is ready and synchronized
+    if device_type == "CUDA" {
+        let _ = icicle_runtime::synchronize_device();
+    }
 }
 
 pub fn groth16_prove(

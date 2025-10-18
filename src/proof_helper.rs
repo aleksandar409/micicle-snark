@@ -214,6 +214,10 @@ pub fn groth16_commitments(
     let scalars = HostSlice::from_slice(scalars);
     let mut d_scalars = DeviceVec::device_malloc_async(scalars.len(), &stream_g1).unwrap();
     d_scalars.copy_from_host_async(scalars, &stream_g1).unwrap();
+    
+    // CRITICAL FIX: Ensure scalars are fully copied to device before MSM operations
+    // This prevents illegal memory access when MSM kernels try to read uninitialized data
+    stream_g1.synchronize().unwrap();
 
     let commitment_a = msm_helper(&d_scalars[..], points_a, &stream_g1);
     let commitment_b1 = msm_helper(&d_scalars[..], points_b1, &stream_g1);
@@ -293,6 +297,11 @@ pub fn groth16_prove_helper(
 
     let d_vec = construct_r1cs(scalars, zkey_cache);
     // println!("      R1CS constructed in {:?}", start.elapsed());
+    
+    // CRITICAL FIX: Ensure all R1CS GPU operations are fully complete before MSM
+    // This prevents race conditions with asynchronous CUDA streams
+    icicle_runtime::synchronize_device().unwrap();
+    
     // let start = std::time::Instant::now();
     let (pi_a, pi_b1, pi_b, pi_c, pi_h) = groth16_commitments(d_vec, scalars, zkey_cache);
     // println!("      Commitments constructed in {:?}", start.elapsed());
@@ -415,7 +424,29 @@ pub fn groth16_prove_helper_from_data(
     std::fs::write(temp_witness.path(), witness_data)?;
     // println!("    Temp witness written in {:?}", start.elapsed());
     // let start = std::time::Instant::now();
-    let result = groth16_prove_helper(temp_witness.path().to_str().unwrap(), zkey_cache)?;
-    // println!("    Proof generated in {:?}", start.elapsed());
-    Ok(result)
+    
+    // Add retry logic for intermittent CUDA errors
+    const MAX_RETRIES: usize = 3;
+    let mut last_error = None;
+    
+    for attempt in 0..MAX_RETRIES {
+        match groth16_prove_helper(temp_witness.path().to_str().unwrap(), zkey_cache) {
+            Ok(result) => {
+                // println!("    Proof generated in {:?}", start.elapsed());
+                return Ok(result);
+            }
+            Err(e) => {
+                last_error = Some(e);
+                if attempt < MAX_RETRIES - 1 {
+                    eprintln!("⚠️  Proof generation attempt {} failed, retrying...", attempt + 1);
+                    // Synchronize device to clear any pending operations
+                    let _ = icicle_runtime::synchronize_device();
+                    // Small delay to allow GPU cleanup
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+            }
+        }
+    }
+    
+    Err(last_error.unwrap())
 }
