@@ -163,12 +163,11 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
     // let start = std::time::Instant::now();
     stream.synchronize().unwrap();
     // println!("        Synchronize 2 in {:?}", start.elapsed());
-    // let start = std::time::Instant::now();
-    stream.destroy().unwrap();
-    // println!("        Destroy 2 in {:?}", start.elapsed());
+    
+    // CRITICAL FIX: Keep using the same stream config for final operations
+    // Don't destroy stream until ALL operations on d_vec are complete
     // let start = std::time::Instant::now();
     // L * R - O
-    let cfg: VecOpsConfig = VecOpsConfig::default();
     mul_scalars(
         &d_vec[0..nof_coef],
         &d_vec[nof_coef..nof_coef * 2],
@@ -186,6 +185,14 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
     )
     .unwrap();
     // println!("        Sub scalars 3 in {:?}", start.elapsed());
+    
+    // CRITICAL FIX: Final sync on stream before destroying to ensure d_vec is complete
+    stream.synchronize().unwrap();
+    stream.destroy().unwrap();
+    
+    // CRITICAL FIX: Device-level sync to ensure R1CS data is fully written
+    icicle_runtime::runtime::device_synchronize().unwrap();
+    
     d_vec
 }
 
@@ -219,15 +226,26 @@ pub fn groth16_commitments(
     // This prevents illegal memory access when MSM kernels try to read uninitialized data
     stream_g1.synchronize().unwrap();
 
+    // CRITICAL FIX #2: Serialize MSM operations to prevent concurrent kernel conflicts
+    // Launch MSM operations one at a time with synchronization between each
     let commitment_a = msm_helper(&d_scalars[..], points_a, &stream_g1);
+    stream_g1.synchronize().unwrap(); // Wait for commitment_a to complete
+    
     let commitment_b1 = msm_helper(&d_scalars[..], points_b1, &stream_g1);
+    stream_g1.synchronize().unwrap(); // Wait for commitment_b1 to complete
+    
     let commitment_c = msm_helper(
         &d_scalars[zkey_cache.zkey.n_public + 1..],
         points_c,
         &stream_g1,
     );
+    stream_g1.synchronize().unwrap(); // Wait for commitment_c to complete
+    
     let commitment_h = msm_helper(&d_vec[nof_coef..nof_coef * 2], points_h, &stream_g1);
+    stream_g1.synchronize().unwrap(); // Wait for commitment_h to complete
+    
     let commitment_b = msm_helper(&d_scalars[..], points_b, &stream_g2);
+    stream_g2.synchronize().unwrap(); // Wait for commitment_b to complete
 
     let mut pi_a = [ProjectiveG1::zero(); 1];
     let mut pi_b1 = [ProjectiveG1::zero(); 1];
@@ -260,6 +278,10 @@ pub fn groth16_commitments(
 
     stream_g1.destroy().unwrap();
     stream_g2.destroy().unwrap();
+    
+    // CRITICAL FIX #3: Final device-level sync to ensure all operations complete
+    // before returning results. This prevents the caller from using incomplete data.
+    icicle_runtime::runtime::device_synchronize().unwrap();
 
     (pi_a[0], pi_b1[0], pi_b[0], pi_c[0], pi_h[0])
 }
