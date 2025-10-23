@@ -6,6 +6,7 @@ function(handle_field TARGET)
   target_sources(${TARGET} PRIVATE
       src/fields/ffi_extern.cpp
       src/vec_ops.cpp
+      src/coefficient_accumulation.cpp
   )
 endfunction()
 
