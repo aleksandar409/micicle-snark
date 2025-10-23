@@ -89,7 +89,7 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
     d_res.copy_to_host_async(HostSlice::from_mut_slice(&mut res), &stream).unwrap();
     stream.synchronize().unwrap();
     println!("        copy unwrap in {:?}", start.elapsed());
-    let start = std::time::Instand::now();
+    let start = std::time::Instant::now();
     let zero_scalar = ScalarField::zero();
 
     for i in 0..n_coef {
