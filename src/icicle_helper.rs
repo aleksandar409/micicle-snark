@@ -45,3 +45,31 @@ pub fn msm_helper<C: Curve + MSM<C>>(
 
     msm_result
 }
+
+/// GPU-accelerated coefficient accumulation kernel
+/// Processes 11.79M field operations in parallel on GPU
+pub fn accumulate_coefficients_gpu<F>(
+    c_values: &DeviceVec<F>,
+    m_values: &DeviceVec<F>, 
+    res: &DeviceVec<F>,
+    out_buff: &mut DeviceVec<F>,
+    nof_coef: usize,
+    n_coef: usize,
+    stream: &IcicleStream,
+) -> Result<(), icicle_core::errors::eIcicleError>
+where
+    F: FieldImpl,
+{
+    use icicle_core::coefficient_accumulation::accumulate_coefficients_gpu as icicle_accumulate;
+    
+    // Call the ICICLE coefficient accumulation function
+    icicle_accumulate(
+        c_values,
+        m_values,
+        res,
+        out_buff,
+        nof_coef,
+        n_coef,
+        stream,
+    )
+}

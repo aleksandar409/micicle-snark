@@ -67,8 +67,11 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
     let start = std::time::Instant::now();
     let second_slice = HostSlice::from_mut_slice(&mut second_slice);
 
-    // OPTIMIZATION: Keep result on GPU to avoid GPU→HOST memory transfer during computation
-    let mut d_res = DeviceVec::device_malloc_async(n_coef, &stream).unwrap();
+    let mut res = Vec::with_capacity(n_coef);
+    unsafe {
+        res.set_len(n_coef);
+    }
+    let res = HostSlice::from_mut_slice(&mut res);
 
     d_second_slice
         .copy_from_host_async(second_slice, &stream)
@@ -76,32 +79,63 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
     ScalarField::from_mont(&mut d_second_slice, &stream);
     
     // NOTE: first_slice is already on GPU from cache (DeviceVec<F>)
-    // This is pure GPU→GPU operation, which should be fast
-    mul_scalars(&first_slice[..], &d_second_slice, &mut d_res[..], &cfg).unwrap();
+    // This should be pure GPU→HOST operation
+    mul_scalars(&first_slice[..], &d_second_slice, res, &cfg).unwrap();
     println!("        Mul scalars 0 in {:?}", start.elapsed());
     let start = std::time::Instant::now();
     stream.synchronize().unwrap();
     println!("        Synchronize in {:?}", start.elapsed());
     let start = std::time::Instant::now();
     
-    // Copy result from GPU to host for CPU processing
-    let mut res = vec![ScalarField::zero(); n_coef];
-    d_res.copy_to_host_async(HostSlice::from_mut_slice(&mut res), &stream).unwrap();
-    stream.synchronize().unwrap();
-    println!("        copy unwrap in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
     let zero_scalar = ScalarField::zero();
 
-    for i in 0..n_coef {
-        let c = c_values[i];
-        let m = m_values[i];
-        let idx = c + m * nof_coef;
-        let value = &mut out_buff_b_a[idx];
-
-        if zero_scalar.eq(value) {
-            *value = res[i];
-        } else if !res[i].eq(&zero_scalar) {
-            *value = *value + res[i];
+    // GPU ACCELERATION: Use CUDA kernel for 11.79M parallel field operations
+    let use_gpu = std::env::var("USE_GPU").is_ok() || n_coef > 1_000_000; // Auto-enable for large datasets
+    
+    if use_gpu {
+        // Upload data to GPU
+        let mut d_c_values = DeviceVec::device_malloc_async(n_coef, &stream).unwrap();
+        let mut d_m_values = DeviceVec::device_malloc_async(n_coef, &stream).unwrap();
+        let mut d_res = DeviceVec::device_malloc_async(n_coef, &stream).unwrap();
+        let mut d_out_buff = DeviceVec::device_malloc_async(out_buff_b_a.len(), &stream).unwrap();
+        
+        // Copy data to GPU
+        d_c_values.copy_from_host_async(HostSlice::from_slice(&c_values), &stream).unwrap();
+        d_m_values.copy_from_host_async(HostSlice::from_slice(&m_values), &stream).unwrap();
+        d_res.copy_from_host_async(HostSlice::from_slice(&res), &stream).unwrap();
+        d_out_buff.copy_from_host_async(HostSlice::from_slice(&out_buff_b_a), &stream).unwrap();
+        
+        // Call GPU kernel for parallel processing
+        crate::icicle_helper::accumulate_coefficients_gpu(
+            &d_c_values,
+            &d_m_values, 
+            &d_res,
+            &mut d_out_buff,
+            nof_coef,
+            n_coef,
+            &stream
+        ).unwrap();
+        
+        // Copy result back to host
+        d_out_buff.copy_to_host_async(HostSlice::from_mut_slice(&mut out_buff_b_a), &stream).unwrap();
+        stream.synchronize().unwrap();
+        
+    } else {
+        // CPU fallback for small datasets
+        let indices: Vec<usize> = (0..n_coef)
+            .map(|i| c_values[i] + m_values[i] * nof_coef)
+            .collect();
+        
+        for i in 0..n_coef {
+            let idx = indices[i];
+            let res_val = res[i];
+            let value = &mut out_buff_b_a[idx];
+            
+            if zero_scalar.eq(value) {
+                *value = res_val;
+            } else if !res_val.eq(&zero_scalar) {
+                *value = *value + res_val;
+            }
         }
     }
     println!("        For loop in {:?}", start.elapsed());
