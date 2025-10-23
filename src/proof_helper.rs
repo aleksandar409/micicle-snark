@@ -67,28 +67,29 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
     let start = std::time::Instant::now();
     let second_slice = HostSlice::from_mut_slice(&mut second_slice);
 
-    let mut res = Vec::with_capacity(n_coef);
-    unsafe {
-        res.set_len(n_coef);
-    }
-    let res = HostSlice::from_mut_slice(&mut res);
+    // OPTIMIZATION: Keep result on GPU to avoid GPU→HOST memory transfer during computation
+    let mut d_res = DeviceVec::device_malloc_async(n_coef, &stream).unwrap();
 
     d_second_slice
         .copy_from_host_async(second_slice, &stream)
         .unwrap();
     ScalarField::from_mont(&mut d_second_slice, &stream);
     
-    // OPTIMIZATION: Upload first_slice to GPU to avoid HOST→GPU memory access bottleneck
-    let mut d_first_slice = DeviceVec::device_malloc_async(n_coef, &stream).unwrap();
-    d_first_slice.copy_from_host_async(HostSlice::from_slice(&first_slice), &stream).unwrap();
-    ScalarField::from_mont(&mut d_first_slice, &stream);
-    
-    mul_scalars(&d_first_slice[..], &d_second_slice, res, &cfg).unwrap();
+    // NOTE: first_slice is already on GPU from cache (DeviceVec<F>)
+    // This is pure GPU→GPU operation, which should be fast
+    mul_scalars(&first_slice[..], &d_second_slice, &mut d_res[..], &cfg).unwrap();
     println!("        Mul scalars 0 in {:?}", start.elapsed());
     let start = std::time::Instant::now();
     stream.synchronize().unwrap();
     println!("        Synchronize in {:?}", start.elapsed());
     let start = std::time::Instant::now();
+    
+    // Copy result from GPU to host for CPU processing
+    let mut res = vec![ScalarField::zero(); n_coef];
+    d_res.copy_to_host_async(HostSlice::from_mut_slice(&mut res), &stream).unwrap();
+    stream.synchronize().unwrap();
+    println!("        copy unwrap in {:?}", start.elapsed());
+    let start = std::time::Instand::now();
     let zero_scalar = ScalarField::zero();
 
     for i in 0..n_coef {
