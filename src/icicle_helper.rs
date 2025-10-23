@@ -60,9 +60,17 @@ pub fn accumulate_coefficients_gpu<F>(
 where
     F: FieldImpl,
 {
+    // Copy indices from GPU to host and convert to u32
+    let mut c_values_host = vec![0usize; c_values.len()];
+    let mut m_values_host = vec![0usize; m_values.len()];
+    
+    c_values.copy_to_host_async(HostSlice::from_mut_slice(&mut c_values_host), stream).unwrap();
+    m_values.copy_to_host_async(HostSlice::from_mut_slice(&mut m_values_host), stream).unwrap();
+    stream.synchronize().unwrap();
+    
     // Convert usize to u32 for CUDA kernel
-    let c_values_u32: Vec<u32> = c_values.iter().map(|&x| x as u32).collect();
-    let m_values_u32: Vec<u32> = m_values.iter().map(|&x| x as u32).collect();
+    let c_values_u32: Vec<u32> = c_values_host.iter().map(|&x| x as u32).collect();
+    let m_values_u32: Vec<u32> = m_values_host.iter().map(|&x| x as u32).collect();
     
     // Create DeviceVec<u32> for indices
     let mut d_c_values_u32 = DeviceVec::device_malloc_async(c_values_u32.len(), stream).unwrap();
