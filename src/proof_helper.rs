@@ -102,7 +102,7 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
         // Copy data to GPU
         d_c_values.copy_from_host_async(HostSlice::from_slice(&c_values), &stream).unwrap();
         d_m_values.copy_from_host_async(HostSlice::from_slice(&m_values), &stream).unwrap();
-        d_res.copy_from_host_async(HostSlice::from_slice(&res), &stream).unwrap();
+        d_res.copy_from_host_async(res, &stream).unwrap();
         d_out_buff.copy_from_host_async(HostSlice::from_slice(&out_buff_b_a), &stream).unwrap();
         
         // Call GPU kernel for parallel processing

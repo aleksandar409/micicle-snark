@@ -56,7 +56,7 @@ pub fn accumulate_coefficients_gpu<F>(
     nof_coef: usize,
     n_coef: usize,
     stream: &IcicleStream,
-) -> Result<(), icicle_core::errors::eIcicleError>
+) -> Result<(), icicle_runtime::errors::eIcicleError>
 where
     F: FieldImpl,
 {
@@ -64,12 +64,12 @@ where
     
     // Call the ICICLE coefficient accumulation function
     icicle_accumulate(
-        c_values,
-        m_values,
-        res,
-        out_buff,
-        nof_coef,
-        n_coef,
-        stream,
+        c_values.as_slice(),
+        m_values.as_slice(),
+        res.as_slice(),
+        out_buff.as_mut_slice(),
+        nof_coef as u32,
+        n_coef as u32,
+        &stream.into(),
     )
 }
