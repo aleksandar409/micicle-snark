@@ -60,16 +60,24 @@ pub fn accumulate_coefficients_gpu<F>(
 where
     F: FieldImpl,
 {
-    use icicle_core::coefficient_accumulation::accumulate_coefficients_gpu as icicle_accumulate;
+    use icicle_core::coefficient_accumulation::{CoefficientAccumulationData, CoefficientAccumulationConfig};
     
-    // Call the ICICLE coefficient accumulation function
-    icicle_accumulate(
-        c_values.as_slice(),
-        m_values.as_slice(),
-        res.as_slice(),
-        out_buff.as_mut_slice(),
+    // Create the data structure with raw pointers
+    let data = CoefficientAccumulationData::new(
+        unsafe { c_values.as_ptr() },
+        unsafe { m_values.as_ptr() },
+        unsafe { res.as_ptr() },
+        unsafe { out_buff.as_mut_ptr() },
         nof_coef as u32,
         n_coef as u32,
-        &stream.into(),
-    )
+    );
+
+    let config = CoefficientAccumulationConfig {
+        stream_handle: stream.into(),
+        is_data_on_device: true,
+        is_async: true,
+    };
+
+    // Call the ICICLE coefficient accumulation function
+    icicle_core::coefficient_accumulation::coefficient_accumulation(&data, &config)
 }
