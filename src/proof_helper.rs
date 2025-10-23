@@ -94,8 +94,8 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
     
     if use_gpu {
         // Upload data to GPU
-        let mut d_c_values = DeviceVec::device_malloc_async::<usize>(n_coef, &stream).unwrap();
-        let mut d_m_values = DeviceVec::device_malloc_async::<usize>(n_coef, &stream).unwrap();
+        let mut d_c_values: DeviceVec<usize> = DeviceVec::device_malloc_async(n_coef, &stream).unwrap();
+        let mut d_m_values: DeviceVec<usize> = DeviceVec::device_malloc_async(n_coef, &stream).unwrap();
         let mut d_res = DeviceVec::device_malloc_async(n_coef, &stream).unwrap();
         let mut d_out_buff = DeviceVec::device_malloc_async(out_buff_b_a.len(), &stream).unwrap();
         

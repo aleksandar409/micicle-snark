@@ -6,7 +6,7 @@ use icicle_core::{
     traits::FieldImpl,
 };
 use icicle_runtime::{
-    memory::{DeviceSlice, DeviceVec, HostOrDeviceSlice},
+    memory::{DeviceSlice, DeviceVec, HostOrDeviceSlice, HostSlice},
     stream::IcicleStream,
 };
 
@@ -60,19 +60,29 @@ pub fn accumulate_coefficients_gpu<F>(
 where
     F: FieldImpl,
 {
-    use icicle_core::coefficient_accumulation::{CoefficientAccumulationData, CoefficientAccumulationConfig};
+    // Convert usize to u32 for CUDA kernel
+    let c_values_u32: Vec<u32> = c_values.iter().map(|&x| x as u32).collect();
+    let m_values_u32: Vec<u32> = m_values.iter().map(|&x| x as u32).collect();
+    
+    // Create DeviceVec<u32> for indices
+    let mut d_c_values_u32 = DeviceVec::device_malloc_async(c_values_u32.len(), stream).unwrap();
+    let mut d_m_values_u32 = DeviceVec::device_malloc_async(m_values_u32.len(), stream).unwrap();
+    
+    // Copy indices to GPU
+    d_c_values_u32.copy_from_host_async(HostSlice::from_slice(&c_values_u32), stream).unwrap();
+    d_m_values_u32.copy_from_host_async(HostSlice::from_slice(&m_values_u32), stream).unwrap();
     
     // Create the data structure with raw pointers
-    let data = CoefficientAccumulationData::new(
-        unsafe { c_values.as_ptr() },
-        unsafe { m_values.as_ptr() },
+    let data = icicle_core::coefficient_accumulation::CoefficientAccumulationData::new(
+        unsafe { d_c_values_u32.as_ptr() },
+        unsafe { d_m_values_u32.as_ptr() },
         unsafe { res.as_ptr() },
         unsafe { out_buff.as_mut_ptr() },
         nof_coef as u32,
         n_coef as u32,
     );
 
-    let config = CoefficientAccumulationConfig {
+    let config = icicle_core::coefficient_accumulation::CoefficientAccumulationConfig {
         stream_handle: stream.into(),
         is_data_on_device: true,
         is_async: true,
