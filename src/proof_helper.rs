@@ -78,7 +78,7 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
         .unwrap();
     ScalarField::from_mont(&mut d_second_slice, &stream);
     mul_scalars(&first_slice[..], &d_second_slice, res, &cfg).unwrap();
-    println!("        Mul scalars in {:?}", start.elapsed());
+    println!("        Mul scalars 0 in {:?}", start.elapsed());
     let start = std::time::Instant::now();
     stream.synchronize().unwrap();
     println!("        Synchronize in {:?}", start.elapsed());
@@ -123,7 +123,7 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
         &cfg,
     )
     .unwrap();
-    println!("        Mul scalars in {:?}", start.elapsed());
+    println!("        Mul scalars 1 in {:?}", start.elapsed());
     let start = std::time::Instant::now();
     ntt_helper(&mut d_vec, true, None, &stream);
     println!("        NTT in {:?}", start.elapsed());
@@ -163,12 +163,11 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
     let start = std::time::Instant::now();
     stream.synchronize().unwrap();
     println!("        Synchronize 2 in {:?}", start.elapsed());
-    let start = std::time::Instant::now();
-    stream.destroy().unwrap();
-    println!("        Destroy 2 in {:?}", start.elapsed());
+    // CRITICAL FIX: Keep using the same stream config for final operations
+    // Don't destroy stream until ALL operations on d_vec are complete
     let start = std::time::Instant::now();
     // L * R - O
-    let cfg: VecOpsConfig = VecOpsConfig::default();
+    // let cfg: VecOpsConfig = VecOpsConfig::default();
     mul_scalars(
         &d_vec[0..nof_coef],
         &d_vec[nof_coef..nof_coef * 2],
@@ -186,6 +185,12 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
     )
     .unwrap();
     println!("        Sub scalars 3 in {:?}", start.elapsed());
+    // CRITICAL FIX: Final sync on stream before destroying to ensure d_vec is complete
+    stream.synchronize().unwrap();
+    stream.destroy().unwrap();
+    
+    // CRITICAL FIX: Device-level sync to ensure R1CS data is fully written
+    icicle_runtime::runtime::device_synchronize().unwrap();
     d_vec
 }
 
@@ -215,15 +220,30 @@ pub fn groth16_commitments(
     let mut d_scalars = DeviceVec::device_malloc_async(scalars.len(), &stream_g1).unwrap();
     d_scalars.copy_from_host_async(scalars, &stream_g1).unwrap();
 
+    // CRITICAL FIX: Ensure scalars are fully copied to device before MSM operations
+    // This prevents illegal memory access when MSM kernels try to read uninitialized data
+    stream_g1.synchronize().unwrap();
+
+    // CRITICAL FIX #2: Serialize MSM operations to prevent concurrent kernel conflicts
+    // Launch MSM operations one at a time with synchronization between each
     let commitment_a = msm_helper(&d_scalars[..], points_a, &stream_g1);
+    stream_g1.synchronize().unwrap(); // Wait for commitment_a to complete
+
     let commitment_b1 = msm_helper(&d_scalars[..], points_b1, &stream_g1);
+    stream_g1.synchronize().unwrap(); // Wait for commitment_b1 to complete
+
     let commitment_c = msm_helper(
         &d_scalars[zkey_cache.zkey.n_public + 1..],
         points_c,
         &stream_g1,
     );
+    stream_g1.synchronize().unwrap(); // Wait for commitment_c to complete
+
     let commitment_h = msm_helper(&d_vec[nof_coef..nof_coef * 2], points_h, &stream_g1);
+    stream_g1.synchronize().unwrap(); // Wait for commitment_h to complete
+
     let commitment_b = msm_helper(&d_scalars[..], points_b, &stream_g2);
+    stream_g2.synchronize().unwrap(); // Wait for commitment_b to complete
 
     let mut pi_a = [ProjectiveG1::zero(); 1];
     let mut pi_b1 = [ProjectiveG1::zero(); 1];
@@ -256,6 +276,10 @@ pub fn groth16_commitments(
 
     stream_g1.destroy().unwrap();
     stream_g2.destroy().unwrap();
+
+    // CRITICAL FIX #3: Final device-level sync to ensure all operations complete
+    // before returning results. This prevents the caller from using incomplete data.
+    icicle_runtime::runtime::device_synchronize().unwrap();
 
     (pi_a[0], pi_b1[0], pi_b[0], pi_c[0], pi_h[0])
 }
@@ -293,6 +317,11 @@ pub fn groth16_prove_helper(
 
     let d_vec = construct_r1cs(scalars, zkey_cache);
     println!("      R1CS constructed in {:?}", start.elapsed());
+
+    // CRITICAL FIX: Ensure all R1CS GPU operations are fully complete before MSM
+    // This prevents race conditions with asynchronous CUDA streams
+    icicle_runtime::runtime::device_synchronize().unwrap();
+
     let start = std::time::Instant::now();
     let (pi_a, pi_b1, pi_b, pi_c, pi_h) = groth16_commitments(d_vec, scalars, zkey_cache);
     println!("      Commitments constructed in {:?}", start.elapsed());
@@ -415,7 +444,29 @@ pub fn groth16_prove_helper_from_data(
     std::fs::write(temp_witness.path(), witness_data)?;
     println!("    Temp witness written in {:?}", start.elapsed());
     let start = std::time::Instant::now();
-    let result = groth16_prove_helper(temp_witness.path().to_str().unwrap(), zkey_cache)?;
-    println!("    Proof generated in {:?}", start.elapsed());
-    Ok(result)
+    
+    // Add retry logic for intermittent CUDA errors
+    const MAX_RETRIES: usize = 3;
+    let mut last_error = None;
+    
+    for attempt in 0..MAX_RETRIES {
+        match groth16_prove_helper(temp_witness.path().to_str().unwrap(), zkey_cache) {
+            Ok(result) => {
+                // println!("    Proof generated in {:?}", start.elapsed());
+                return Ok(result);
+            }
+            Err(e) => {
+                last_error = Some(e);
+                if attempt < MAX_RETRIES - 1 {
+                    eprintln!("⚠️  Proof generation attempt {} failed, retrying...", attempt + 1);
+                    // Synchronize device to clear any pending operations
+                    let _ = icicle_runtime::runtime::device_synchronize();
+                    // Small delay to allow GPU cleanup
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+            }
+        }
+    }
+    
+    Err(last_error.unwrap())
 }
