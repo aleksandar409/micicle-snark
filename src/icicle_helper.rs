@@ -49,8 +49,8 @@ pub fn msm_helper<C: Curve + MSM<C>>(
 /// GPU-accelerated coefficient accumulation kernel
 /// Processes 11.79M field operations in parallel on GPU
 pub fn accumulate_coefficients_gpu<F>(
-    c_values: &DeviceVec<F>,
-    m_values: &DeviceVec<F>, 
+    c_values: &DeviceVec<usize>,
+    m_values: &DeviceVec<usize>, 
     res: &DeviceVec<F>,
     out_buff: &mut DeviceVec<F>,
     nof_coef: usize,
