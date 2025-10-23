@@ -5,6 +5,7 @@ pub mod ntt;
 pub mod pairing;
 pub mod vec_ops;
 pub mod gate_ops;
+pub mod coefficient_accumulation;
 
 #[doc(hidden)]
 pub mod tests;

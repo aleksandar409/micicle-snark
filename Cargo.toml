@@ -4,9 +4,9 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-icicle-core = { git = "https://github.com/Nemanja0113/micicle", rev="0732455df4a5d17d8e9ebe31ae94cb61ac220b9a", package="icicle-core" }
-icicle-bn254 = { git = "https://github.com/Nemanja0113/micicle", rev="0732455df4a5d17d8e9ebe31ae94cb61ac220b9a", package="icicle-bn254" }
-icicle-runtime = { git = "https://github.com/Nemanja0113/micicle", rev="0732455df4a5d17d8e9ebe31ae94cb61ac220b9a", package="icicle-runtime" }
+icicle-core = { git = "https://github.com/Nemanja0113/micicle", rev="c0dce46a824e35c40460990bbfc5badb6aaf0889", package="icicle-core" }
+icicle-bn254 = { git = "https://github.com/Nemanja0113/micicle", rev="c0dce46a824e35c40460990bbfc5badb6aaf0889", package="icicle-bn254" }
+icicle-runtime = { git = "https://github.com/Nemanja0113/micicle", rev="c0dce46a824e35c40460990bbfc5badb6aaf0889", package="icicle-runtime" }
 serde = { version="1.0.216", features = ["derive"] }
 serde_json = { version="1.0.125" } 
 num-bigint = "0.4.6"
