@@ -72,24 +72,29 @@ where
     let c_values_u32: Vec<u32> = c_values_host.iter().map(|&x| x as u32).collect();
     let m_values_u32: Vec<u32> = m_values_host.iter().map(|&x| x as u32).collect();
     
-    // Create DeviceVec<u32> for indices
-    let mut d_c_values_u32 = DeviceVec::device_malloc_async(c_values_u32.len(), stream).unwrap();
-    let mut d_m_values_u32 = DeviceVec::device_malloc_async(m_values_u32.len(), stream).unwrap();
+    // Copy field values from GPU to host
+    let mut res_host = vec![F::zero(); res.len()];
+    let mut out_buff_host = vec![F::zero(); out_buff.len()];
     
-    // Copy indices to GPU
-    d_c_values_u32.copy_from_host_async(HostSlice::from_slice(&c_values_u32), stream).unwrap();
-    d_m_values_u32.copy_from_host_async(HostSlice::from_slice(&m_values_u32), stream).unwrap();
+    res.copy_to_host_async(HostSlice::from_mut_slice(&mut res_host), stream).unwrap();
+    out_buff.copy_to_host_async(HostSlice::from_mut_slice(&mut out_buff_host), stream).unwrap();
+    stream.synchronize().unwrap();
     
     // Use the new mixed-type wrapper function for true GPU acceleration
     use icicle_core::coefficient_accumulation::accumulate_coefficients_gpu_mixed;
     
     accumulate_coefficients_gpu_mixed(
-        &d_c_values_u32[..],
-        &d_m_values_u32[..],
-        &res[..],
-        &mut out_buff[..],
+        &c_values_u32,
+        &m_values_u32,
+        &res_host,
+        &mut out_buff_host,
         nof_coef as u32,
         n_coef as u32,
         &stream.into(),
-    )
+    )?;
+    
+    // Copy result back to GPU
+    out_buff.copy_from_host_async(HostSlice::from_slice(&out_buff_host), stream).unwrap();
+    
+    Ok(())
 }
