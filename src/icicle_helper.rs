@@ -80,22 +80,16 @@ where
     d_c_values_u32.copy_from_host_async(HostSlice::from_slice(&c_values_u32), stream).unwrap();
     d_m_values_u32.copy_from_host_async(HostSlice::from_slice(&m_values_u32), stream).unwrap();
     
-    // Create the data structure with raw pointers
-    let data = icicle_core::coefficient_accumulation::CoefficientAccumulationData::new(
-        unsafe { d_c_values_u32.as_ptr() },
-        unsafe { d_m_values_u32.as_ptr() },
-        unsafe { res.as_ptr() },
-        unsafe { out_buff.as_mut_ptr() },
+    // Use the new mixed-type wrapper function for true GPU acceleration
+    use icicle_core::coefficient_accumulation::accumulate_coefficients_gpu_mixed;
+    
+    accumulate_coefficients_gpu_mixed(
+        &d_c_values_u32[..],
+        &d_m_values_u32[..],
+        &res[..],
+        &mut out_buff[..],
         nof_coef as u32,
         n_coef as u32,
-    );
-
-    let config = icicle_core::coefficient_accumulation::CoefficientAccumulationConfig {
-        stream_handle: stream.into(),
-        is_data_on_device: true,
-        is_async: true,
-    };
-
-    // Call the ICICLE coefficient accumulation function
-    icicle_core::coefficient_accumulation::coefficient_accumulation(&data, &config)
+        &stream.into(),
+    )
 }
