@@ -77,7 +77,13 @@ pub fn construct_r1cs(witness: &[ScalarField], zkey_cache: &ZKeyCache) -> Device
         .copy_from_host_async(second_slice, &stream)
         .unwrap();
     ScalarField::from_mont(&mut d_second_slice, &stream);
-    mul_scalars(&first_slice[..], &d_second_slice, res, &cfg).unwrap();
+    
+    // OPTIMIZATION: Upload first_slice to GPU to avoid HOST→GPU memory access bottleneck
+    let mut d_first_slice = DeviceVec::device_malloc_async(n_coef, &stream).unwrap();
+    d_first_slice.copy_from_host_async(HostSlice::from_slice(&first_slice), &stream).unwrap();
+    ScalarField::from_mont(&mut d_first_slice, &stream);
+    
+    mul_scalars(&d_first_slice[..], &d_second_slice, res, &cfg).unwrap();
     println!("        Mul scalars 0 in {:?}", start.elapsed());
     let start = std::time::Instant::now();
     stream.synchronize().unwrap();
