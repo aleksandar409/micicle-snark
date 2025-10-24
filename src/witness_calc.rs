@@ -318,14 +318,74 @@ pub fn witness_to_scalars<const FS: usize>(
     witness: Vec<FieldElement<FS>>) -> Vec<icicle_bn254::curve::ScalarField> {
     use icicle_bn254::curve::ScalarField;
     use icicle_core::traits::FieldImpl;
+    use rayon::prelude::*;
     
-    witness.iter()
+    let start = std::time::Instant::now();
+    let result = witness.par_iter()
         .map(|elem| {
             // Convert FieldElement<FS> to ScalarField directly
             let bytes: [u8; FS] = elem.as_slice().try_into().unwrap();
             ScalarField::from_bytes_le(&bytes)
         })
-        .collect()
+        .collect();
+    println!("      Parallel witness-to-scalar conversion in {:?}", start.elapsed());
+    result
+}
+
+/// Optimized witness-to-scalar conversion with batch processing
+pub fn witness_to_scalars_optimized<const FS: usize>(
+    witness: Vec<FieldElement<FS>>) -> Vec<icicle_bn254::curve::ScalarField> {
+    use icicle_bn254::curve::ScalarField;
+    use icicle_core::traits::FieldImpl;
+    use rayon::prelude::*;
+    
+    let start = std::time::Instant::now();
+    
+    // Batch size for optimal performance (tune based on your system)
+    const BATCH_SIZE: usize = 10000;
+    
+    let result = witness
+        .par_chunks(BATCH_SIZE)
+        .flat_map(|chunk| {
+            chunk.iter()
+                .map(|elem| {
+                    // Convert FieldElement<FS> to ScalarField directly
+                    let bytes: [u8; FS] = elem.as_slice().try_into().unwrap();
+                    ScalarField::from_bytes_le(&bytes)
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    
+    println!("      Optimized batch witness-to-scalar conversion in {:?}", start.elapsed());
+    result
+}
+
+/// Memory-efficient streaming witness-to-scalar conversion
+pub fn witness_to_scalars_streaming<const FS: usize>(
+    witness: Vec<FieldElement<FS>>) -> Vec<icicle_bn254::curve::ScalarField> {
+    use icicle_bn254::curve::ScalarField;
+    use icicle_core::traits::FieldImpl;
+    
+    let start = std::time::Instant::now();
+    
+    // Pre-allocate with known capacity to avoid reallocations
+    let mut result = Vec::with_capacity(witness.len());
+    
+    // Process in chunks to reduce memory pressure
+    const CHUNK_SIZE: usize = 10000;
+    for chunk in witness.chunks(CHUNK_SIZE) {
+        let chunk_scalars: Vec<ScalarField> = chunk.iter()
+            .map(|elem| {
+                let bytes: [u8; FS] = elem.as_slice().try_into().unwrap();
+                ScalarField::from_bytes_le(&bytes)
+            })
+            .collect();
+        result.extend(chunk_scalars);
+    }
+    
+    println!("      Streaming witness-to-scalar conversion in {:?}", start.elapsed());
+    result
 }
 
 /// Service-optimized witness calculation (returns scalars directly, no file format)
@@ -344,7 +404,7 @@ pub fn calc_witness_scalars_from_cached_graph(
     
     // Convert to scalars directly (bypass file format)
     let start = std::time::Instant::now();
-    let witness_scalars = witness_to_scalars(witness_data);
+    let witness_scalars = witness_to_scalars_optimized(witness_data);
     println!("  Witness converted to scalars in {:?}", start.elapsed());
     
     Ok(witness_scalars)
@@ -367,8 +427,8 @@ pub fn calc_witness_scalars_from_cached_data(
         .collect();
     println!("      Cached witness calculated mapping in {:?}", start.elapsed());
     
-    // Convert to scalars directly (bypass file format)
-    let witness_scalars = witness_to_scalars(vec_witness);
+    // Convert to scalars directly (bypass file format) - using optimized version
+    let witness_scalars = witness_to_scalars_optimized(vec_witness);
     Ok(witness_scalars)
 }
 

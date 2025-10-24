@@ -225,6 +225,7 @@ async fn handle_prove_request(
     let witness_start = std::time::Instant::now();
     
     let witness_scalars = {
+        let start = std::time::Instant::now();
         let state_guard = state.lock().unwrap();
         let service_state = match state_guard.as_ref() {
             None => {
@@ -236,7 +237,9 @@ async fn handle_prove_request(
             }
             Some(s) => s,
         };
-        
+
+        println!("  111     Calculating witness scalars in {:?}", start.elapsed());
+        let start = std::time::Instant::now();
         // Validate that circuit graph is preloaded
         let graph_data = match &service_state.circuit_graph_data {
             Some(data) => data,
@@ -248,10 +251,11 @@ async fn handle_prove_request(
                 return warp::reply::json(&response);
             }
         };
-        
+        println!("  222     Calculating witness scalars in {:?}", start.elapsed());
         // Calculate witness scalars using cached deserialized data (no deserialization needed!)
         match &service_state.circuit_nodes {
             Some((nodes, signals, input_mapping)) => {
+                let start = std::time::Instant::now();
                 let inputs_json = match std::fs::read_to_string(&request.input_file) {
                     Ok(json) => json,
                     Err(e) => {
@@ -262,6 +266,7 @@ async fn handle_prove_request(
                         return warp::reply::json(&response);
                     }
                 };
+                println!("  333     Calculating witness scalars in {:?}", start.elapsed());
                 match crate::witness_calc::calc_witness_scalars_from_cached_data(nodes, signals, input_mapping, &inputs_json) {
                     Ok(witness_scalars) => witness_scalars,
                     Err(e) => {
