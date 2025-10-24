@@ -94,6 +94,48 @@ pub fn calc_witness(
     Ok(wtns_from_witness2(vec_witness, nodes.prime()))
 }
 
+/// Calculate raw witness data (returns FieldElement<32> directly, no file format)
+pub fn calc_witness_raw(
+    inputs: &str,
+    graph_data: &[u8]) -> Result<Vec<FieldElement<32>>, Box<dyn std::error::Error>> {
+    let total_start = std::time::Instant::now();
+
+    let start = std::time::Instant::now();
+    let (nodes, signals, input_mapping) = deserialize_witnesscalc_graph_from_bytes(graph_data).unwrap();
+    println!("    Graph deserialized in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
+    // Cache the results
+    let cache = GLOBAL_WITNESS_CACHE.get_or_init(|| Mutex::new(None));
+    if let Ok(mut cached) = cache.lock() {
+        *cached = Some(WitnessCache {
+            nodes: nodes.clone(),
+            signals: signals.clone(),
+            input_mapping: input_mapping.clone(),
+            graph_data: graph_data.to_vec(),
+        });
+        // println!("💾 Cached witness data for future calls");
+    }
+    println!("    Graph cached in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
+    // println!("Graph loaded in {:?}", start.elapsed());
+
+    // let start = std::time::Instant::now();
+    // let mut inputs_buffer = get_inputs_buffer(nodes.get_inputs_size());
+    // populate_inputs(&inputs, &input_mapping, &mut inputs_buffer);
+    // println!("Inputs populated in {:?}", start.elapsed());
+
+    // let start = std::time::Instant::now();
+    // Since we only support U254 case, we can directly use the nodes
+    let result = calc_witness_typed(&nodes, inputs, &input_mapping, &signals)?;
+    let vec_witness: Vec<FieldElement<32>> = result
+        .iter()
+        .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
+        .collect();
+    println!("    Witness calculated in {:?}", start.elapsed());
+    println!("    Total time: {:?}", total_start.elapsed());
+    Ok(vec_witness)
+}
+
 /// Helper function to calculate witness from cached data (no deserialization needed)
 fn calc_witness_from_cached_data(
     nodes: &Nodes<U254, VecNodes>,
@@ -269,6 +311,65 @@ pub fn wtns_from_witness2<const FS: usize, T: FieldOps>(
     wtns_f.write(&mut buf).unwrap();
     println!("      Wtns file written in {:?}", start.elapsed());
     buf
+}
+
+/// Convert witness data directly to scalars (bypasses file format for service optimization)
+pub fn witness_to_scalars<const FS: usize>(
+    witness: Vec<FieldElement<FS>>) -> Vec<icicle_bn254::curve::ScalarField> {
+    use icicle_bn254::curve::ScalarField;
+    use icicle_core::traits::FieldImpl;
+    
+    witness.iter()
+        .map(|elem| {
+            // Convert FieldElement<FS> to ScalarField directly
+            let bytes: [u8; FS] = elem.as_slice().try_into().unwrap();
+            ScalarField::from_bytes_le(&bytes)
+        })
+        .collect()
+}
+
+/// Service-optimized witness calculation (returns scalars directly, no file format)
+pub fn calc_witness_scalars_from_cached_graph(
+    graph_data: &[u8],
+    inputs_file: &str,
+) -> Result<Vec<icicle_bn254::curve::ScalarField>, Box<dyn std::error::Error>> {
+    let start = std::time::Instant::now();
+    let inputs_json = fs::read_to_string(inputs_file)?;
+    println!("  Inputs json read in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
+    
+    // Get raw witness data directly (bypass file format)
+    let witness_data = calc_witness_raw(&inputs_json, graph_data)?;
+    println!("  Witness data calculated in {:?}", start.elapsed());
+    
+    // Convert to scalars directly (bypass file format)
+    let start = std::time::Instant::now();
+    let witness_scalars = witness_to_scalars(witness_data);
+    println!("  Witness converted to scalars in {:?}", start.elapsed());
+    
+    Ok(witness_scalars)
+}
+
+/// Calculate witness scalars from cached deserialized data (no deserialization needed)
+pub fn calc_witness_scalars_from_cached_data(
+    nodes: &Nodes<U254, VecNodes>,
+    signals: &[usize],
+    input_mapping: &InputSignalsInfo,
+    inputs: &str,
+) -> Result<Vec<icicle_bn254::curve::ScalarField>, Box<dyn std::error::Error>> {
+    // Since we only support U254 case, we can directly use the nodes
+    let result = calc_witness_typed(nodes, inputs, input_mapping, signals)?;
+
+    let start = std::time::Instant::now();
+    let vec_witness: Vec<FieldElement<32>> = result
+        .iter()
+        .map(|a| TryInto::<[u8; 32]>::try_into(a.as_le_slice()).unwrap().into())
+        .collect();
+    println!("      Cached witness calculated mapping in {:?}", start.elapsed());
+    
+    // Convert to scalars directly (bypass file format)
+    let witness_scalars = witness_to_scalars(vec_witness);
+    Ok(witness_scalars)
 }
 
 /// Calculate witness from circuit file and inputs (convenience function)

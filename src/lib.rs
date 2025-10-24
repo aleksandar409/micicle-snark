@@ -27,12 +27,13 @@ pub mod proto {
 
 use cache::VerificationKey;
 pub use cache::{CacheManager, ZKeyCache};
-pub use witness_calc::{calc_witness, calc_witness_from_files, calc_witness_from_cached_graph, WitnessResult};
+pub use witness_calc::{calc_witness, calc_witness_from_files, calc_witness_from_cached_graph, calc_witness_scalars_from_cached_graph, WitnessResult};
 use file_wrapper::FileWrapper;
 use icicle_bn254::curve::{CurveCfg, G2CurveCfg, ScalarField};
 use icicle_core::curve::{Affine, Projective};
 use proof_helper::{groth16_prove_helper, groth16_verify_helper, groth16_prove_helper_from_data, Proof};
 use std::time::Instant;
+use std::fs;
 use serde_json;
 use indicatif::{ProgressBar, ProgressStyle};
 
@@ -167,5 +168,45 @@ pub fn groth16_prove_from_witness_data(
     println!("  Proof saved in {:?}", start.elapsed());
 
     // println!("Proof generation completed in {:?}", start.elapsed());
+    Ok(())
+}
+
+/// Service-optimized proof generation (bypasses file format entirely)
+pub fn groth16_prove_from_witness_scalars(
+    witness_scalars: Vec<icicle_bn254::curve::ScalarField>,
+    zkey: &str,
+    proof: &str,
+    public: &str,
+    device: &str,
+    cache_manager: &mut CacheManager,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let start = Instant::now();
+    let cache_key = format!("{}_{}", zkey, device);
+
+    if !cache_manager.contains(&cache_key) {
+        let computed_cache = cache_manager.compute(zkey)?;
+        cache_manager.insert_cache(&cache_key, computed_cache);
+    }
+
+    let cache = cache_manager.get_cache(&cache_key);
+    println!("  Cache loaded in {:?}", start.elapsed());
+    let start = Instant::now();
+
+    let (proof_result, public_inputs) = proof_helper::groth16_prove_helper_from_scalars(
+        witness_scalars,
+        cache,
+    )?;
+
+    println!("  Proof generated in {:?}", start.elapsed());
+    let start = Instant::now();
+    let proof_str = serde_json::to_string(&proof_result)?;
+    let public_str = serde_json::to_string(&public_inputs)?;
+
+    println!("  Proof serialized in {:?}", start.elapsed());
+    let start = Instant::now();
+    fs::write(proof, proof_str)?;
+    fs::write(public, public_str)?;
+    println!("  Files written in {:?}", start.elapsed());
+
     Ok(())
 }

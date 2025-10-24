@@ -470,3 +470,75 @@ pub fn groth16_prove_helper_from_data(
     
     Err(last_error.unwrap())
 }
+
+/// Direct proof generation from witness scalars (bypasses file format for service optimization)
+pub fn groth16_prove_helper_from_scalars(
+    witness_scalars: Vec<icicle_bn254::curve::ScalarField>,
+    zkey_cache: &ZKeyCache,
+) -> Result<(Value, Value), Box<dyn std::error::Error>> {
+    let start = std::time::Instant::now();
+    println!("    Direct proof generation from scalars (no file I/O)");
+    
+    let d_vec = construct_r1cs(&witness_scalars, zkey_cache);
+    println!("      R1CS constructed in {:?}", start.elapsed());
+
+    // CRITICAL FIX: Ensure all R1CS GPU operations are fully complete before MSM
+    // This prevents race conditions with asynchronous CUDA streams
+    icicle_runtime::runtime::device_synchronize().unwrap();
+
+    let start = std::time::Instant::now();
+    let (pi_a, pi_b1, pi_b, pi_c, pi_h) = groth16_commitments(d_vec, &witness_scalars, zkey_cache);
+    println!("      Commitments constructed in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
+
+    let zkey = &zkey_cache.zkey;
+    
+    #[cfg(not(feature = "no-randomness"))]
+    let (pi_a, pi_b, pi_c) = {
+        let rs = ScalarCfg::generate_random(2);
+        let r = rs[0];
+        let s = rs[1];
+
+        let pi_a = pi_a + zkey.vk_alpha_1 + zkey.vk_delta_1 * r;
+        let pi_b = pi_b + zkey.vk_beta_2 + zkey.vk_delta_2 * s;
+        let pi_b1 = pi_b1 + zkey.vk_beta_1 + zkey.vk_delta_1 * s;
+        let pi_c = pi_c + pi_h + pi_a * s + pi_b1 * r - zkey.vk_delta_1 * r * s;
+
+        (pi_a, pi_b, pi_c)
+    };
+    #[cfg(feature = "no-randomness")]
+    let (pi_a, pi_b, pi_c) = {
+        let pi_a = pi_a + zkey.vk_alpha_1 + zkey.vk_delta_1;
+        let pi_b = pi_b + zkey.vk_beta_2 + zkey.vk_delta_2;
+        let pi_b1 = pi_b1 + zkey.vk_beta_1 + zkey.vk_delta_1;
+        let pi_c = pi_c + pi_h + pi_a + pi_b1 - zkey.vk_delta_1;
+
+        (pi_a, pi_b, pi_c)
+    };
+    println!("      Randomness added in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
+    let mut public_signals = Vec::with_capacity(zkey.n_public);
+    let field_size = ScalarField::zero().to_bytes_le().len();
+    println!("      Public signals constructed in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
+
+    for i in 1..=zkey.n_public {
+        let start = i * field_size;
+        let end = start + field_size;
+        let b = &witness_scalars[i].to_bytes_le()[..];
+        let scalar_bytes: BigUint = BigUint::from_bytes_le(b);
+        public_signals.push(scalar_bytes.to_str_radix(10));
+    }
+    println!("      Public signals constructed in {:?}", start.elapsed());
+    let start = std::time::Instant::now();
+    let proof = Proof {
+        pi_a: serialize_g1_affine(pi_a.into()),
+        pi_b: serialize_g2_affine(pi_b.into()),
+        pi_c: serialize_g1_affine(pi_c.into()),
+        protocol: "groth16".to_string(),
+        curve: "bn128".to_string(),
+    };
+    println!("      Proof constructed in {:?}", start.elapsed());
+
+    Ok((serde_json::json!(proof), serde_json::json!(public_signals)))
+}
