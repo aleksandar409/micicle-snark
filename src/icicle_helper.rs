@@ -60,41 +60,56 @@ pub fn accumulate_coefficients_gpu<F>(
 where
     F: FieldImpl,
 {
-    // Copy indices from GPU to host and convert to u32
-    let mut c_values_host = vec![0usize; c_values.len()];
-    let mut m_values_host = vec![0usize; m_values.len()];
+    // GPU-accelerated coefficient accumulation with debug logging
+    println!("[DEBUG] Starting GPU coefficient accumulation");
+    println!("[DEBUG] Input sizes: c_values={}, m_values={}, res={}, out_buff={}", 
+             c_values.len(), m_values.len(), res.len(), out_buff.len());
+    println!("[DEBUG] Parameters: nof_coef={}, n_coef={}", nof_coef, n_coef);
     
-    c_values.copy_to_host_async(HostSlice::from_mut_slice(&mut c_values_host), stream).unwrap();
-    m_values.copy_to_host_async(HostSlice::from_mut_slice(&mut m_values_host), stream).unwrap();
-    stream.synchronize().unwrap();
+    // Keep indices on GPU - no copying needed!
+    println!("[DEBUG] Using device pointers directly - no copying needed!");
     
-    // Convert usize to u32 for CUDA kernel
-    let c_values_u32: Vec<u32> = c_values_host.iter().map(|&x| x as u32).collect();
-    let m_values_u32: Vec<u32> = m_values_host.iter().map(|&x| x as u32).collect();
+    // Create device pointers for GPU acceleration (no copying!)
+    println!("[DEBUG] Creating device pointers for GPU acceleration...");
     
-    // Copy field values from GPU to host
-    let mut res_host = vec![F::zero(); res.len()];
-    let mut out_buff_host = vec![F::zero(); out_buff.len()];
+    // Get device pointers directly from DeviceVec
+    let c_values_ptr = unsafe { c_values.as_ptr() };
+    let m_values_ptr = unsafe { m_values.as_ptr() };
+    let res_ptr = unsafe { res.as_ptr() };
+    let out_buff_ptr = unsafe { out_buff.as_mut_ptr() };
     
-    res.copy_to_host_async(HostSlice::from_mut_slice(&mut res_host), stream).unwrap();
-    out_buff.copy_to_host_async(HostSlice::from_mut_slice(&mut out_buff_host), stream).unwrap();
-    stream.synchronize().unwrap();
+    println!("[DEBUG] Device pointers: c_values={:?}, m_values={:?}, res={:?}, out_buff={:?}", 
+             c_values_ptr, m_values_ptr, res_ptr, out_buff_ptr);
     
-    // Use the new mixed-type wrapper function for true GPU acceleration
-    use icicle_core::coefficient_accumulation::accumulate_coefficients_gpu_mixed;
+    // Call the GPU function with device pointers (no copying!)
+    println!("[DEBUG] Calling GPU function with device pointers...");
+    use icicle_core::coefficient_accumulation::accumulate_coefficients_gpu_device;
     
-    accumulate_coefficients_gpu_mixed(
-        &c_values_u32,
-        &m_values_u32,
-        &res_host,
-        &mut out_buff_host,
+    match accumulate_coefficients_gpu_device(
+        c_values_ptr,
+        m_values_ptr,
+        res_ptr,
+        out_buff_ptr,
         nof_coef as u32,
         n_coef as u32,
         &stream.into(),
-    )?;
+    ) {
+        Ok(_) => println!("[DEBUG] GPU coefficient accumulation completed successfully"),
+        Err(e) => {
+            println!("[DEBUG] GPU coefficient accumulation failed: {:?}", e);
+            return Err(e);
+        }
+    }
     
-    // Copy result back to GPU
-    out_buff.copy_from_host_async(HostSlice::from_slice(&out_buff_host), stream).unwrap();
+    match stream.synchronize() {
+        Ok(_) => println!("[DEBUG] Stream synchronized after GPU operation"),
+        Err(e) => {
+            println!("[DEBUG] Stream synchronization failed: {:?}", e);
+            return Err(e);
+        }
+    }
+    
+    println!("[DEBUG] GPU coefficient accumulation completed successfully!");
     
     Ok(())
 }
