@@ -20,6 +20,9 @@ use crate::{
     CacheManager
 };
 use std::path::PathBuf;
+use crate::graph::{Nodes, VecNodes};
+use crate::field::U254;
+use crate::witness_calc::InputSignalsInfo;
 
 // Global service state with cache manager and preloaded circuit data
 struct ServiceState {
@@ -28,6 +31,7 @@ struct ServiceState {
     zkey_file: Option<PathBuf>,
     device: String,
     circuit_graph_data: Option<Vec<u8>>, // Cached circuit bytes to avoid disk I/O
+    circuit_nodes: Option<(Nodes<U254, VecNodes>, Vec<usize>, InputSignalsInfo)>, // Cached deserialized graph data
 }
 
 impl ServiceState {
@@ -38,6 +42,7 @@ impl ServiceState {
             zkey_file: None,
             device: "CUDA".to_string(),
             circuit_graph_data: None,
+            circuit_nodes: None,
         }
     }
 
@@ -50,6 +55,7 @@ impl ServiceState {
                 .map(|d| d.r#type.clone())
                 .unwrap_or_else(|| "CUDA".to_string()),
             circuit_graph_data: None,
+            circuit_nodes: None,
         }
     }
 }
@@ -144,6 +150,11 @@ pub async fn initialize_service_with_config(config: &crate::config::ServiceConfi
                                 Ok(_) => {
                                     println!("✅ Circuit graph parsed and cached in {:?}", parse_start.elapsed());
                                     println!("✅ Witness cache warmed up - first request will be fast!");
+                                    
+                                    // Store the deserialized graph data to avoid deserializing on every request
+                                    let (nodes, signals, input_mapping) = crate::storage::proto_deserializer::deserialize_witnesscalc_graph_from_bytes(&graph_data).unwrap();
+                                    state.circuit_nodes = Some((nodes, signals, input_mapping));
+                                    println!("✅ Deserialized graph data cached for fast access!");
                                 }
                                 Err(e) => {
                                     eprintln!("⚠️  Failed to warm up cache with sample input: {}", e);
@@ -213,7 +224,7 @@ async fn handle_prove_request(
     // Step 1: Calculate witness in memory using cached graph (no disk I/O!)
     let witness_start = std::time::Instant::now();
     
-    let witness_result = {
+    let witness_scalars = {
         let state_guard = state.lock().unwrap();
         let service_state = match state_guard.as_ref() {
             None => {
@@ -238,15 +249,42 @@ async fn handle_prove_request(
             }
         };
         
-        // Calculate witness using cached graph_data
-        match crate::calc_witness_from_cached_graph(graph_data, &request.input_file) {
-            Ok(result) => result,
-            Err(e) => {
-                let response = ProveResponse {
-                    success: false,
-                    error: Some(format!("Witness calculation failed: {}", e)),
+        // Calculate witness scalars using cached deserialized data (no deserialization needed!)
+        match &service_state.circuit_nodes {
+            Some((nodes, signals, input_mapping)) => {
+                let inputs_json = match std::fs::read_to_string(&request.input_file) {
+                    Ok(json) => json,
+                    Err(e) => {
+                        let response = ProveResponse {
+                            success: false,
+                            error: Some(format!("Failed to read input file: {}", e)),
+                        };
+                        return warp::reply::json(&response);
+                    }
                 };
-                return warp::reply::json(&response);
+                match crate::witness_calc::calc_witness_scalars_from_cached_data(nodes, signals, input_mapping, &inputs_json) {
+                    Ok(witness_scalars) => witness_scalars,
+                    Err(e) => {
+                        let response = ProveResponse {
+                            success: false,
+                            error: Some(format!("Witness calculation failed: {}", e)),
+                        };
+                        return warp::reply::json(&response);
+                    }
+                }
+            }
+            None => {
+                // Fallback to deserializing graph data (should not happen if warmup worked)
+                match crate::calc_witness_scalars_from_cached_graph(graph_data, &request.input_file) {
+                    Ok(witness_scalars) => witness_scalars,
+                    Err(e) => {
+                        let response = ProveResponse {
+                            success: false,
+                            error: Some(format!("Witness calculation failed: {}", e)),
+                        };
+                        return warp::reply::json(&response);
+                    }
+                }
             }
         }
     };
@@ -283,8 +321,8 @@ async fn handle_prove_request(
     
     let device = &service_state.device;
     
-    match crate::groth16_prove_from_witness_data(
-        &witness_result.witness_data,
+    match crate::groth16_prove_from_witness_scalars(
+        witness_scalars,
         &zkey_file,
         &proof_output,
         &public_output,
